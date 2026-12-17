@@ -56,6 +56,7 @@
 - 🗂️ **Full Cleanup Audit Trail** — Rows removed, bytes reclaimed, and timestamps logged for every operation
 - ⏱️ **Automated Scheduled Maintenance** — Daily, Weekly, or Monthly background cleanups via WP-Cron
 - 🔒 **Risk Level Classification** — Every item is classified by risk: Safe / Low / Medium / High
+- 🛡️ **Pre-Cleanup Backup Safety Prompt** — Displays safety recommendations before bulk deletion operations
 - 🏗️ **InnoDB Extent Awareness** — Correctly identifies 2 MB MySQL extent baselines vs. real fragmentation
 - 🌐 **WordPress Multisite Compatible** — Safely handles network-wide tables and subsite prefixes
 
@@ -139,7 +140,7 @@
 | Interactive Dry Run & Safety Preview | ✅ | ✅ |
 | Async Batch Processing (No Timeout) | ✅ | ✅ |
 | Audit Trail History & Execution Log | ✅ | ✅ |
-| Action Scheduler Cleanup (Failed & Canceled) | ✅ | ✅ |
+| Action Scheduler Cleanup (Completed, Failed & Canceled) | ✅ | ✅ |
 | Basic Scheduled Cleanup (Daily/Weekly/Monthly) | ✅ | ✅ |
 | **Plugin Signature Library (popular plugins)** | View only | ✅ |
 | **Abandoned Table Detector & Cleaner** | ❌ | ✅ |
@@ -162,7 +163,7 @@
 
 ### Via WordPress Admin (Recommended)
 1. Log in to your **WordPress dashboard**
-2. Go to **Plugins → Add New** and search for `Nexura Database Cleaner`
+2. Go to **Plugins → Add New** and search for `Nexura Database Cleaner & Optimizer`
 3. Click **Install Now**, then click **Activate**
 4. Navigate to **Database Cleaner** in your WP admin menu to run your first audit
 
