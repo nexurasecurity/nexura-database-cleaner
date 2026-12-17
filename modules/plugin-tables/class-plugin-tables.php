@@ -63,10 +63,6 @@ class Plugin_Tables {
 	}
 
 	/**
-	 * Analyze tables and detect potentially abandoned plugin tables.
-	 *
-	 * @return array
-	/**
 	 * Check if a plugin is active safely.
 	 *
 	 * @param string $slug

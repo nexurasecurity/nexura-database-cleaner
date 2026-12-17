@@ -138,9 +138,26 @@ class Cron {
 	 * @param array $args
 	 * @return array Result array with success status and message.
 	 */
-	public static function remove_cron_event( $hook, $timestamp, $args = array() ) {
+	public static function remove_cron_event( $hook, $timestamp, $args = array(), $key = '' ) {
 		$hook      = sanitize_text_field( $hook );
 		$timestamp = absint( $timestamp );
+
+		// Resolve the real arguments from the cron array by their key (md5 of args),
+		// otherwise events scheduled with arguments can never be unscheduled.
+		if ( '' !== $key ) {
+			$crons = _get_cron_array();
+			if ( isset( $crons[ $timestamp ][ $hook ][ $key ]['args'] ) ) {
+				$args = (array) $crons[ $timestamp ][ $hook ][ $key ]['args'];
+			}
+		}
+
+		// Never unschedule an event that has a live callback (it is not an orphan).
+		if ( false !== has_action( $hook ) ) {
+			return array(
+				'success' => false,
+				'message' => __( 'This event has an active callback and is not an orphan.', 'nexura-database-cleaner' ),
+			);
+		}
 
 		// Security: Prevent deleting core protected cron events
 		if ( self::is_protected_cron( $hook ) ) {

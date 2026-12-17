@@ -63,7 +63,7 @@ class Scanner {
 		$health_score = self::calculate_health_score( $total_cleanable_items, $overhead, $autoload['total_bytes'] );
 
 		$scan_results = array(
-			'timestamp'             => current_time( 'timestamp' ),
+			'timestamp'             => time(), // UTC; displayed with wp_date().
 			'health_score'          => $health_score,
 			'db_stats'              => $db_stats,
 			'detections'            => $detections,
@@ -82,7 +82,9 @@ class Scanner {
 
 		// Store scan results for quick dashboard loading
 		update_option( 'nexura_database_cleaner_last_scan_results', $scan_results, false );
-		update_option( 'nexura_database_cleaner_last_scan_timestamp', current_time( 'timestamp' ), false );
+		update_option( 'nexura_database_cleaner_last_scan_timestamp', time(), false );
+
+		Size_Tracker::record_snapshot( 'scan', $db_stats['total_size'] );
 
 		return $scan_results;
 	}

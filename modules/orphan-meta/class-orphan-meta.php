@@ -78,12 +78,7 @@ class Orphan_Meta {
 	 * @return int
 	 */
 	public static function count_orphan_term_relationships() {
-		global $wpdb;
-		return (int) $wpdb->get_var(
-			"SELECT COUNT(*) FROM {$wpdb->term_relationships} tr
-			 LEFT JOIN {$wpdb->posts} p ON tr.object_id = p.ID
-			 WHERE p.ID IS NULL"
-		);
+		return (int) self::orphan_relationship_query( 'COUNT(*)', null, 'get_var' );
 	}
 
 	/**
@@ -185,19 +180,7 @@ class Orphan_Meta {
 	 * @return array
 	 */
 	public static function preview_orphan_term_relationships( $limit = 20 ) {
-		global $wpdb;
-		$limit = absint( $limit );
-		return $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT tr.object_id, tr.term_taxonomy_id
-				 FROM {$wpdb->term_relationships} tr
-				 LEFT JOIN {$wpdb->posts} p ON tr.object_id = p.ID
-				 WHERE p.ID IS NULL
-				 LIMIT %d",
-				$limit
-			),
-			ARRAY_A
-		);
+		return (array) self::orphan_relationship_query( 'tr.object_id, tr.term_taxonomy_id, tt.taxonomy', absint( $limit ) );
 	}
 
 	/**
@@ -325,17 +308,7 @@ class Orphan_Meta {
 	public static function clean_orphan_term_relationships( $batch_size = 100 ) {
 		global $wpdb;
 		$batch_size = Safety::sanitize_batch_size( $batch_size );
-
-		$pairs = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT tr.object_id, tr.term_taxonomy_id FROM {$wpdb->term_relationships} tr
-				 LEFT JOIN {$wpdb->posts} p ON tr.object_id = p.ID
-				 WHERE p.ID IS NULL
-				 LIMIT %d",
-				$batch_size
-			),
-			ARRAY_A
-		);
+		$pairs      = self::orphan_relationship_query( 'tr.object_id, tr.term_taxonomy_id', $batch_size );
 
 		if ( empty( $pairs ) ) {
 			return 0;
@@ -343,7 +316,7 @@ class Orphan_Meta {
 
 		$cleaned = 0;
 		foreach ( $pairs as $pair ) {
-			$wpdb->delete(
+			$cleaned += (int) $wpdb->delete(
 				$wpdb->term_relationships,
 				array(
 					'object_id'        => (int) $pair['object_id'],
@@ -351,7 +324,6 @@ class Orphan_Meta {
 				),
 				array( '%d', '%d' )
 			);
-			$cleaned++;
 		}
 
 		return $cleaned;
@@ -372,7 +344,7 @@ class Orphan_Meta {
 		}
 
 		return (int) $wpdb->get_var(
-			"SELECT COUNT(pm1.meta_id)
+			"SELECT COUNT(DISTINCT pm1.meta_id)
 			 FROM {$wpdb->postmeta} pm1
 			 INNER JOIN {$wpdb->postmeta} pm2 
 			   ON pm1.post_id = pm2.post_id 
@@ -395,7 +367,7 @@ class Orphan_Meta {
 
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT pm1.meta_id
+				"SELECT DISTINCT pm1.meta_id
 				 FROM {$wpdb->postmeta} pm1
 				 INNER JOIN {$wpdb->postmeta} pm2 
 				   ON pm1.post_id = pm2.post_id 
@@ -425,7 +397,7 @@ class Orphan_Meta {
 	public static function count_duplicated_user_meta() {
 		global $wpdb;
 		return (int) $wpdb->get_var(
-			"SELECT COUNT(um1.umeta_id)
+			"SELECT COUNT(DISTINCT um1.umeta_id)
 			 FROM {$wpdb->usermeta} um1
 			 INNER JOIN {$wpdb->usermeta} um2 
 			   ON um1.user_id = um2.user_id 
@@ -447,7 +419,7 @@ class Orphan_Meta {
 
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT um1.umeta_id
+				"SELECT DISTINCT um1.umeta_id
 				 FROM {$wpdb->usermeta} um1
 				 INNER JOIN {$wpdb->usermeta} um2 
 				   ON um1.user_id = um2.user_id 
@@ -476,7 +448,7 @@ class Orphan_Meta {
 	public static function count_duplicated_comment_meta() {
 		global $wpdb;
 		return (int) $wpdb->get_var(
-			"SELECT COUNT(cm1.meta_id)
+			"SELECT COUNT(DISTINCT cm1.meta_id)
 			 FROM {$wpdb->commentmeta} cm1
 			 INNER JOIN {$wpdb->commentmeta} cm2 
 			   ON cm1.comment_id = cm2.comment_id 
@@ -498,7 +470,7 @@ class Orphan_Meta {
 
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT cm1.meta_id
+				"SELECT DISTINCT cm1.meta_id
 				 FROM {$wpdb->commentmeta} cm1
 				 INNER JOIN {$wpdb->commentmeta} cm2 
 				   ON cm1.comment_id = cm2.comment_id 
@@ -561,5 +533,127 @@ class Orphan_Meta {
 		$id_list = implode( ',', array_map( 'absint', $ids ) );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return (int) $wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ({$id_list})" );
+	}
+
+	/**
+	 * Taxonomies whose term relationships do NOT point at posts and must therefore
+	 * never be treated as "orphans": link categories (object = wp_links row) and
+	 * taxonomies registered only for users or other non-post objects.
+	 *
+	 * @return string[]
+	 */
+	private static function non_post_taxonomies() {
+		$exclude    = array( 'link_category' );
+		$post_types = get_post_types();
+
+		foreach ( get_taxonomies( array(), 'objects' ) as $taxonomy ) {
+			$object_types = (array) $taxonomy->object_type;
+			if ( empty( array_intersect( $object_types, $post_types ) ) ) {
+				$exclude[] = $taxonomy->name;
+			}
+		}
+
+		return array_values( array_unique( array_map( 'strval', (array) apply_filters( 'nexura_database_cleaner_orphan_relationship_excluded_taxonomies', $exclude ) ) ) );
+	}
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Identifiers are fixed core table/column names; value lists are bound as %s placeholders.
+	/**
+	 * Run an orphan term-relationship query with the excluded taxonomies bound as placeholders.
+	 *
+	 * @param string   $select   SELECT list.
+	 * @param int|null $limit    Optional LIMIT.
+	 * @param string   $method   get_var|get_results.
+	 * @return mixed
+	 */
+	private static function orphan_relationship_query( $select, $limit = null, $method = 'get_results' ) {
+		global $wpdb;
+		$exclude      = self::non_post_taxonomies();
+		$placeholders = implode( ',', array_fill( 0, count( $exclude ), '%s' ) );
+		$args         = $exclude;
+		$limit_sql    = '';
+		if ( null !== $limit ) {
+			$limit_sql = ' LIMIT %d';
+			$args[]    = absint( $limit );
+		}
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $select is a fixed column list from this class; $placeholders is a list of %s.
+		$sql = $wpdb->prepare(
+			"SELECT {$select} FROM {$wpdb->term_relationships} tr
+			 LEFT JOIN {$wpdb->posts} p ON tr.object_id = p.ID
+			 LEFT JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+			 WHERE p.ID IS NULL AND ( tt.taxonomy IS NULL OR tt.taxonomy NOT IN ({$placeholders}) ){$limit_sql}",
+			$args
+		);
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+		return 'get_var' === $method ? $wpdb->get_var( $sql ) : $wpdb->get_results( $sql, ARRAY_A );
+	}
+	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Identifiers are fixed core table/column names; value lists are bound as %s placeholders.
+	/**
+	 * Preview duplicated meta rows (the copies that would be deleted; the oldest row is kept).
+	 *
+	 * @param string $type  post|user|comment.
+	 * @param int    $limit Max rows.
+	 * @return array
+	 */
+	public static function preview_duplicated_meta( $type, $limit = 20 ) {
+		global $wpdb;
+		$limit = absint( $limit );
+
+		switch ( $type ) {
+			case 'user':
+				$table  = $wpdb->usermeta;
+				$id_col = 'umeta_id';
+				$obj    = 'user_id';
+				break;
+			case 'comment':
+				$table  = $wpdb->commentmeta;
+				$id_col = 'meta_id';
+				$obj    = 'comment_id';
+				break;
+			default:
+				$table  = $wpdb->postmeta;
+				$id_col = 'meta_id';
+				$obj    = 'post_id';
+		}
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table/column names are core identifiers chosen above.
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT DISTINCT m1.{$id_col} AS meta_id, m1.{$obj} AS object_id, m1.meta_key, SUBSTRING(m1.meta_value, 1, 100) AS meta_value, MIN(m2.{$id_col}) AS kept_meta_id
+				 FROM {$table} m1
+				 INNER JOIN {$table} m2
+				   ON m1.{$obj} = m2.{$obj}
+				   AND m1.meta_key = m2.meta_key
+				   AND (m1.meta_value = m2.meta_value OR (m1.meta_value IS NULL AND m2.meta_value IS NULL))
+				   AND m1.{$id_col} > m2.{$id_col}
+				 GROUP BY m1.{$id_col}, m1.{$obj}, m1.meta_key, m1.meta_value
+				 ORDER BY m1.{$id_col} DESC
+				 LIMIT %d",
+				$limit
+			),
+			ARRAY_A
+		);
+	}
+	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+	/**
+	 * Preview oEmbed cache rows.
+	 *
+	 * @param int $limit Max rows.
+	 * @return array
+	 */
+	public static function preview_oembed_caches( $limit = 20 ) {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT meta_id, post_id, meta_key, SUBSTRING(meta_value, 1, 100) AS meta_value FROM {$wpdb->postmeta} WHERE meta_key LIKE %s ORDER BY meta_id DESC LIMIT %d",
+				$wpdb->esc_like( '_oembed_' ) . '%',
+				absint( $limit )
+			),
+			ARRAY_A
+		);
 	}
 }

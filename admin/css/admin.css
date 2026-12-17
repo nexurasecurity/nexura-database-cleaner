@@ -684,3 +684,37 @@
 	color: #646970;
 	font-size: 13px;
 }
+
+/* ==========================================================================
+   Reports: size over time + before/after
+   ========================================================================== */
+.nexdbc-chart-empty,
+.nexdbc-chart-note { color: #50575e; font-size: 13px; margin: 8px 0 0; }
+.nexdbc-chart-stats { display: flex; flex-wrap: wrap; gap: 28px; margin: 4px 0 14px; }
+.nexdbc-chart-stats span { display: block; font-size: 12px; color: #50575e; }
+.nexdbc-chart-stats strong { font-size: 18px; color: #1d2327; }
+.nexdbc-line-chart { display: flex; gap: 8px; align-items: stretch; }
+.nexdbc-line-axis { display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; color: #50575e; padding: 4px 0; min-width: 64px; text-align: right; }
+.nexdbc-line-chart svg { flex: 1; width: 100%; height: auto; max-height: 200px; overflow: visible; }
+.nexdbc-line-chart .nexdbc-grid { stroke: #e0e0e0; stroke-width: 1; }
+.nexdbc-line-chart .nexdbc-line { fill: none; stroke: #2271b1; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.nexdbc-line-chart .nexdbc-point-hit { fill: transparent; cursor: pointer; }
+.nexdbc-line-chart .nexdbc-point-dot { fill: #2271b1; stroke: #fff; stroke-width: 2; }
+.nexdbc-line-chart .nexdbc-point:hover .nexdbc-point-dot,
+.nexdbc-line-chart .nexdbc-point:focus .nexdbc-point-dot { r: 6; }
+.nexdbc-legend { display: flex; gap: 16px; font-size: 12px; color: #50575e; margin-bottom: 10px; }
+.nexdbc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.nexdbc-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.nexdbc-swatch-before, .nexdbc-bar-before { background: #a7aaad; }
+.nexdbc-swatch-after, .nexdbc-bar-after { background: #2271b1; }
+.nexdbc-ba-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+.nexdbc-ba-grid h4 { margin: 0 0 10px; font-size: 13px; }
+.nexdbc-ba-row { display: grid; grid-template-columns: minmax(120px, 38%) 1fr; gap: 4px 12px; margin-bottom: 12px; align-items: center; }
+.nexdbc-ba-label { grid-row: span 2; font-size: 12px; overflow-wrap: anywhere; }
+.nexdbc-ba-label span { display: block; color: #50575e; font-size: 11px; }
+.nexdbc-ba-bars { display: flex; flex-direction: column; gap: 2px; }
+.nexdbc-bar { height: 10px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.nexdbc-ba-values { font-size: 11px; color: #50575e; }
+.nexdbc-autoload-sources .nexdbc-source-names { font-size: 11px; color: #50575e; margin-top: 2px; overflow-wrap: anywhere; }
+.nexdbc-share { height: 6px; background: #f0f0f1; border-radius: 3px; margin: 4px 0 2px; max-width: 160px; }
+.nexdbc-share span { display: block; height: 6px; background: #2271b1; border-radius: 3px; }

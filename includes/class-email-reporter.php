@@ -35,8 +35,12 @@ class Email_Reporter {
 		if ( function_exists( 'wp_raise_memory_limit' ) ) {
 			@wp_raise_memory_limit( 'admin' );
 		}
-		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Essential for resilience on shared hosts.
-		@ini_set( 'memory_limit', '256M' );
+		// Never lower a limit the host already set higher (wp_raise_memory_limit handles the raise).
+		$current_limit = function_exists( 'wp_convert_hr_to_bytes' ) ? wp_convert_hr_to_bytes( (string) @ini_get( 'memory_limit' ) ) : 0;
+		if ( $current_limit > 0 && $current_limit < 268435456 ) {
+			// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Essential for resilience on shared hosts.
+			@ini_set( 'memory_limit', '256M' );
+		}
 
 		// 2. Elevate execution time if allowed.
 		$disabled = (string) @ini_get( 'disable_functions' );
@@ -44,8 +48,6 @@ class Email_Reporter {
 			// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Essential for resilience on shared hosts.
 			@set_time_limit( 300 );
 		}
-		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Essential for resilience on shared hosts.
-		@ini_set( 'max_execution_time', '300' );
 
 		// 3. Ensure background execution does not terminate if connection drops.
 		if ( function_exists( 'ignore_user_abort' ) && false === stripos( $disabled, 'ignore_user_abort' ) ) {

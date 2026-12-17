@@ -29,7 +29,7 @@ class Action_Scheduler {
 		}
 
 		$table  = $wpdb->prefix . 'actionscheduler_actions';
-		$found  = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
+		$found  = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
 		$exists = ( $found === $table );
 		return $exists;
 	}
@@ -231,6 +231,60 @@ class Action_Scheduler {
 
 		$id_list = implode( ',', array_map( 'absint', $ids ) );
 		return (int) $wpdb->query( "DELETE FROM `{$logs_t}` WHERE `log_id` IN ({$id_list})" );
+	}
+
+	/**
+	 * Preview actions with a given status.
+	 *
+	 * @param string $status   complete|failed|canceled.
+	 * @param int    $limit    Max rows.
+	 * @param int    $min_days Only actions whose last attempt is older than this (0 = any).
+	 * @return array
+	 */
+	public static function preview_actions( $status, $limit = 20, $min_days = 0 ) {
+		if ( ! self::has_tables() || ! in_array( $status, array( 'complete', 'failed', 'canceled' ), true ) ) {
+			return array();
+		}
+		global $wpdb;
+		$table  = esc_sql( $wpdb->prefix . 'actionscheduler_actions' );
+		$cutoff = $min_days > 0 ? gmdate( 'Y-m-d H:i:s', time() - ( absint( $min_days ) * DAY_IN_SECONDS ) ) : gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS );
+
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT `action_id`, `hook`, `status`, `last_attempt_gmt` FROM `{$table}` WHERE `status` = %s AND `last_attempt_gmt` < %s ORDER BY `action_id` DESC LIMIT %d",
+				$status,
+				$cutoff,
+				absint( $limit )
+			),
+			ARRAY_A
+		);
+	}
+
+	/**
+	 * Preview orphaned log rows.
+	 *
+	 * @param int $limit Max rows.
+	 * @return array
+	 */
+	public static function preview_orphan_logs( $limit = 20 ) {
+		if ( ! self::has_tables() ) {
+			return array();
+		}
+		global $wpdb;
+		$actions_t = esc_sql( $wpdb->prefix . 'actionscheduler_actions' );
+		$logs_t    = esc_sql( $wpdb->prefix . 'actionscheduler_logs' );
+
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT l.log_id, l.action_id, SUBSTRING(l.message, 1, 100) AS message, l.log_date_gmt FROM `{$logs_t}` l
+				 LEFT JOIN `{$actions_t}` a ON l.action_id = a.action_id
+				 WHERE a.action_id IS NULL
+				 ORDER BY l.log_id DESC
+				 LIMIT %d",
+				absint( $limit )
+			),
+			ARRAY_A
+		);
 	}
 }
 // phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter

@@ -29,10 +29,23 @@ class Cleaner {
 	 * @param int $batch_size
 	 * @param bool $dry_run
 	 * @param string $job_id Optional job ID
+	 * @param array  $args {
+	 *     Optional behaviour flags.
+	 *
+	 *     @type bool $log  Write the audit log entry when the job completes. Default true.
+	 *     @type bool $lock Acquire/release the mutex lock. Callers that already hold the
+	 *                      lock for this job (scheduler, network clean) pass false. Default true.
+	 * }
 	 * @return array
 	 */
-	public static function clean_batch( $item_id, $batch_size = 100, $dry_run = false, $job_id = '' ) {
-		global $wpdb;
+	public static function clean_batch( $item_id, $batch_size = 100, $dry_run = false, $job_id = '', $args = array() ) {
+		$args = wp_parse_args(
+			$args,
+			array(
+				'log'  => true,
+				'lock' => true,
+			)
+		);
 
 		$definitions = Detector::get_item_definitions();
 		if ( ! isset( $definitions[ $item_id ] ) ) {
@@ -53,7 +66,7 @@ class Cleaner {
 		}
 
 		$batch_size = Safety::sanitize_batch_size( $batch_size );
-		$job_id     = ! empty( $job_id ) ? sanitize_text_field( $job_id ) : Lock::generate_job_id();
+		$job_id     = ( ! empty( $job_id ) && preg_match( '/^NEXURA-[0-9]{8}-[A-Z0-9]{6}$/', $job_id ) ) ? $job_id : Lock::generate_job_id();
 
 		// Dry Run mode (repot.text Section 7): 100% non-destructive
 		if ( $dry_run ) {
@@ -81,7 +94,7 @@ class Cleaner {
 		}
 
 		// Mutex lock to prevent concurrent cleanups (Section 33)
-		if ( ! Lock::acquire_lock( $job_id, 'clean_' . $item_id ) ) {
+		if ( $args['lock'] && ! Lock::acquire_lock( $job_id, 'clean_' . $item_id ) ) {
 			return array(
 				'success' => false,
 				'message' => __( 'Another cleanup operation is currently in progress. Please wait for it to finish.', 'nexura-database-cleaner' ),
@@ -91,7 +104,10 @@ class Cleaner {
 		// Step 1: Count before deletion (Section 8)
 		$rows_before = Detector::count_item( $item_id );
 		if ( $rows_before <= 0 ) {
-			Lock::release_lock( $job_id );
+			if ( $args['lock'] ) {
+				Lock::release_lock( $job_id );
+			}
+			self::forget_job( $job_id, $item_id );
 			return array(
 				'success'         => true,
 				'item_id'         => $item_id,
@@ -107,6 +123,35 @@ class Cleaner {
 				'status'          => 'SKIPPED',
 				'message'         => __( 'No items found to clean.', 'nexura-database-cleaner' ),
 			);
+		}
+
+		$item_tables = Detector::item_tables( $item_id );
+
+		// First batch of a job: give extensions (Pro automatic backup) a chance to run or veto.
+		if ( ! self::job_started( $job_id, $item_id ) ) {
+			/**
+			 * Runs once per cleanup job, before its first row is deleted.
+			 *
+			 * Return a WP_Error to stop the job; nothing is deleted and the lock is released.
+			 *
+			 * @param true|\WP_Error $proceed     True to continue.
+			 * @param string         $item_id     Item being cleaned.
+			 * @param string         $job_id      Job ID.
+			 * @param string[]       $item_tables Tables the item writes to.
+			 */
+			$proceed = apply_filters( 'nexura_database_cleaner_before_clean', true, $item_id, $job_id, $item_tables );
+			if ( is_wp_error( $proceed ) ) {
+				if ( $args['lock'] ) {
+					Lock::release_lock( $job_id );
+				}
+				return array(
+					'success' => false,
+					'item_id' => $item_id,
+					'job_id'  => $job_id,
+					'status'  => 'BLOCKED',
+					'message' => $proceed->get_error_message(),
+				);
+			}
 		}
 
 		// Step 2: Execute deletion batch
@@ -182,7 +227,9 @@ class Cleaner {
 			default:
 				$filtered = apply_filters( 'nexura_database_cleaner_clean_item', null, $item_id, $batch_size );
 				if ( null === $filtered ) {
-					Lock::release_lock( $job_id );
+					if ( $args['lock'] ) {
+						Lock::release_lock( $job_id );
+					}
 					return array(
 						'success' => false,
 						'message' => __( 'This cleanup item is not available.', 'nexura-database-cleaner' ),
@@ -208,23 +255,41 @@ class Cleaner {
 		delete_option( 'nexura_database_cleaner_last_scan_results' );
 		delete_option( 'nexura_database_cleaner_last_scan_timestamp' );
 
-		// Step 5: Server-side audit logging (Section 6)
-		// When item is completely cleaned or if batch failed, write authoritative server audit log
-		if ( $is_complete && $effective_deleted > 0 ) {
-			Reporter::log( array(
-				'job_id'         => $job_id,
-				'item_id'        => $item_id,
-				'item_name'      => $def['title'],
-				'rows_before'    => $rows_before,
-				'rows_deleted'   => $effective_deleted,
-				'rows_after'     => $rows_after,
-				'status'         => $status,
-				'verification'   => $verification,
-				'storage_status' => __( 'Estimated data affected', 'nexura-database-cleaner' ),
-			) );
+		// Accumulate totals across every batch of the same job so the audit log
+		// reports the whole job, not just the last batch.
+		$job = self::remember_job( $job_id, $item_id, $rows_before, $effective_deleted );
 
-			// Release lock once complete
-			Lock::release_lock( $job_id );
+		if ( $is_complete ) {
+			// Step 5: Server-side audit logging (Section 6)
+			$bytes_estimated = ( $job['deleted'] > 0 ) ? Size_Tracker::estimate_removed_bytes( $item_tables, $job['deleted'] ) : 0.0;
+
+			if ( $args['log'] && $job['deleted'] > 0 ) {
+				Reporter::log( array(
+					'job_id'         => $job_id,
+					'item_id'        => $item_id,
+					'item_name'      => $def['title'],
+					'rows_before'    => $job['before'],
+					'rows_deleted'   => $job['deleted'],
+					'rows_after'     => $rows_after,
+					'status'         => ( 0 === $rows_after ) ? 'SUCCESS' : 'PARTIAL',
+					'verification'   => ( $rows_after <= max( 0, $job['before'] - $job['deleted'] ) ) ? 'Passed' : 'Partial',
+					'storage_status' => self::storage_label( $bytes_estimated ),
+					'bytes_estimated' => $bytes_estimated,
+					'tables'         => $item_tables,
+				) );
+			}
+
+			if ( $job['deleted'] > 0 ) {
+				Size_Tracker::record_snapshot( 'cleanup' );
+			}
+
+			self::forget_job( $job_id, $item_id );
+
+			// Always release the lock once the job is finished, even when nothing could be
+			// deleted, so the next cleanup is never blocked for the lock TTL.
+			if ( $args['lock'] ) {
+				Lock::release_lock( $job_id );
+			}
 		}
 
 		return array(
@@ -241,6 +306,70 @@ class Cleaner {
 			'verification'    => $verification,
 			'status'          => $status,
 			'is_complete'     => $is_complete,
+			'bytes_estimated' => isset( $bytes_estimated ) ? $bytes_estimated : 0,
 		);
+	}
+
+	/**
+	 * Human label for the estimated row data a job removed.
+	 *
+	 * @param float $bytes Estimated bytes.
+	 * @return string
+	 */
+	public static function storage_label( $bytes ) {
+		if ( $bytes <= 0 ) {
+			return __( 'Not measured', 'nexura-database-cleaner' );
+		}
+		return sprintf(
+			/* translators: %s: size such as 1.2 MB */
+			__( '~%s of row data (estimate)', 'nexura-database-cleaner' ),
+			Database::format_size( $bytes )
+		);
+	}
+
+	/**
+	 * Whether a job already ran at least one batch for this item.
+	 *
+	 * @param string $job_id  Job ID.
+	 * @param string $item_id Item ID.
+	 * @return bool
+	 */
+	private static function job_started( $job_id, $item_id ) {
+		return false !== get_transient( 'nexura_database_cleaner_job_' . md5( $job_id . '|' . $item_id ) );
+	}
+
+	/**
+	 * Store running totals for a multi-batch job.
+	 *
+	 * @param string $job_id      Job ID.
+	 * @param string $item_id     Item being cleaned.
+	 * @param int    $rows_before Rows counted before this batch.
+	 * @param int    $deleted     Rows deleted by this batch.
+	 * @return array{before:int,deleted:int}
+	 */
+	private static function remember_job( $job_id, $item_id, $rows_before, $deleted ) {
+		$key = 'nexura_database_cleaner_job_' . md5( $job_id . '|' . $item_id );
+		$job = get_transient( $key );
+		if ( ! is_array( $job ) ) {
+			$job = array(
+				'before'  => (int) $rows_before,
+				'deleted' => 0,
+				'item'    => $item_id,
+			);
+		}
+		$job['deleted'] += (int) $deleted;
+		set_transient( $key, $job, HOUR_IN_SECONDS );
+
+		return $job;
+	}
+
+	/**
+	 * Drop the running totals of a finished job.
+	 *
+	 * @param string $job_id  Job ID.
+	 * @param string $item_id Item ID.
+	 */
+	private static function forget_job( $job_id, $item_id ) {
+		delete_transient( 'nexura_database_cleaner_job_' . md5( $job_id . '|' . $item_id ) );
 	}
 }

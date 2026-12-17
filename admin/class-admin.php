@@ -15,6 +15,7 @@ use NexuraDatabaseCleaner\Includes\Cleaner;
 use NexuraDatabaseCleaner\Includes\Scanner;
 use NexuraDatabaseCleaner\Includes\Optimizer;
 use NexuraDatabaseCleaner\Includes\Reporter;
+use NexuraDatabaseCleaner\Includes\Size_Tracker;
 use NexuraDatabaseCleaner\Modules\Options\Options;
 use NexuraDatabaseCleaner\Modules\Cron\Cron;
 use NexuraDatabaseCleaner\Includes\Scheduler;
@@ -164,6 +165,9 @@ class Admin {
 		);
 
 		$settings = get_option( 'nexura_database_cleaner_settings', array( 'batch_size' => 100 ) );
+		if ( ! is_array( $settings ) ) {
+			$settings = array( 'batch_size' => 100 );
+		}
 
 		wp_localize_script(
 			'nexura-database-cleaner-admin',
@@ -171,7 +175,7 @@ class Admin {
 			array(
 				'ajax_url'   => admin_url( 'admin-ajax.php' ),
 				'nonce'      => Capabilities::create_nonce( 'nexura_database_cleaner_admin_nonce' ),
-				'batch_size' => isset( $settings['batch_size'] ) ? absint( $settings['batch_size'] ) : 100,
+				'batch_size' => Safety::sanitize_batch_size( isset( $settings['batch_size'] ) ? $settings['batch_size'] : 100 ),
 				'strings'    => array(
 					'scanning'         => __( 'Scanning database...', 'nexura-database-cleaner' ),
 					'scan_complete'    => __( 'Database scan completed successfully.', 'nexura-database-cleaner' ),
@@ -181,7 +185,15 @@ class Admin {
 					'completed'        => __( 'Operation completed successfully.', 'nexura-database-cleaner' ),
 					'confirm_cleanup'  => __( 'Are you sure you want to clean this item? A database backup is recommended.', 'nexura-database-cleaner' ),
 					'confirm_optimize' => __( 'Are you sure you want to optimize this table?', 'nexura-database-cleaner' ),
+					/* translators: %s: plugin or theme name */
+					'confirm_autoload_group' => __( 'Turn autoload off for all options of "%s"? They stay in the database and still work when read; they just stop loading on every page. You can turn autoload back on per option.', 'nexura-database-cleaner' ),
 					'error'            => __( 'An error occurred during execution. Please check server logs.', 'nexura-database-cleaner' ),
+					'starting'         => __( 'Starting', 'nexura-database-cleaner' ),
+					'reason'           => __( 'Reason:', 'nexura-database-cleaner' ),
+					'confidence'       => __( 'Confidence:', 'nexura-database-cleaner' ),
+					'no_preview'       => __( 'No preview rows available or already clean.', 'nexura-database-cleaner' ),
+					'preview_sample'   => __( 'Preview sample, first rows:', 'nexura-database-cleaner' ),
+					'cron_failed'      => __( 'Could not remove cron task.', 'nexura-database-cleaner' ),
 				),
 			)
 		);
@@ -200,6 +212,7 @@ class Admin {
 		add_action( 'wp_ajax_nexura_database_cleaner_clear_history', array( $this, 'ajax_clear_history' ) );
 		add_action( 'wp_ajax_nexura_database_cleaner_save_settings', array( $this, 'ajax_save_settings' ) );
 		add_action( 'wp_ajax_nexura_database_cleaner_toggle_autoload', array( $this, 'ajax_toggle_autoload' ) );
+		add_action( 'wp_ajax_nexura_database_cleaner_autoload_group_off', array( $this, 'ajax_autoload_group_off' ) );
 		add_action( 'wp_ajax_nexura_database_cleaner_delete_cron', array( $this, 'ajax_delete_cron' ) );
 	}
 
@@ -317,6 +330,7 @@ class Admin {
 		check_ajax_referer( 'nexura_database_cleaner_admin_nonce', 'nonce' );
 
 		Reporter::clear_history();
+		Size_Tracker::clear();
 		wp_send_json_success();
 	}
 
@@ -368,6 +382,22 @@ class Admin {
 	}
 
 	/**
+	 * AJAX: Turn autoload off for every option of an inactive plugin or inactive themes.
+	 */
+	public function ajax_autoload_group_off() {
+		Capabilities::check_ajax_permissions();
+		check_ajax_referer( 'nexura_database_cleaner_admin_nonce', 'nonce' );
+
+		$group = isset( $_POST['group'] ) ? sanitize_text_field( wp_unslash( $_POST['group'] ) ) : '';
+		$res   = Options::disable_group_autoload( $group );
+		if ( ! empty( $res['success'] ) ) {
+			delete_option( 'nexura_database_cleaner_last_scan_results' );
+			wp_send_json_success( $res );
+		}
+		wp_send_json_error( $res );
+	}
+
+	/**
 	 * AJAX: Delete orphaned cron event.
 	 */
 	public function ajax_delete_cron() {
@@ -376,8 +406,9 @@ class Admin {
 
 		$hook      = isset( $_POST['hook'] ) ? sanitize_text_field( wp_unslash( $_POST['hook'] ) ) : '';
 		$timestamp = isset( $_POST['timestamp'] ) ? absint( wp_unslash( $_POST['timestamp'] ) ) : 0;
+		$key       = isset( $_POST['key'] ) ? preg_replace( '/[^a-f0-9]/', '', sanitize_text_field( wp_unslash( $_POST['key'] ) ) ) : '';
 
-		$res = Cron::remove_cron_event( $hook, $timestamp );
+		$res = Cron::remove_cron_event( $hook, $timestamp, array(), $key );
 		if ( ! empty( $res['success'] ) ) {
 			wp_send_json_success( $res );
 		} else {
@@ -406,7 +437,9 @@ class Admin {
 	}
 
 	public function render_reports_page() {
-		$history = Reporter::get_history( 100 );
+		$history        = Reporter::get_history( 100 );
+		$size_snapshots = Size_Tracker::get_snapshots();
+		$optimizations  = Size_Tracker::get_optimizations();
 		include NEXURA_DATABASE_CLEANER_PATH . 'admin/views/reports.php';
 	}
 

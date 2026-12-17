@@ -90,6 +90,43 @@ class Transients {
 	}
 
 	/**
+	 * Preview expired site transients.
+	 *
+	 * @param int $limit
+	 * @return array
+	 */
+	public static function preview_expired_site_transients( $limit = 20 ) {
+		global $wpdb;
+		$limit = absint( $limit );
+		$time  = time();
+		$like  = $wpdb->esc_like( '_site_transient_timeout_' ) . '%';
+
+		if ( is_multisite() ) {
+			return $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT meta_id, meta_key, meta_value, (%d - meta_value) AS expired_seconds_ago FROM {$wpdb->sitemeta} WHERE meta_key LIKE %s AND meta_value < %d ORDER BY meta_id DESC LIMIT %d",
+					$time,
+					$like,
+					$time,
+					$limit
+				),
+				ARRAY_A
+			);
+		}
+
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT option_id, option_name, option_value, (%d - option_value) AS expired_seconds_ago FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value < %d ORDER BY option_id DESC LIMIT %d",
+				$time,
+				$like,
+				$time,
+				$limit
+			),
+			ARRAY_A
+		);
+	}
+
+	/**
 	 * Clean a batch of expired transients.
 	 *
 	 * @param int $batch_size
@@ -116,7 +153,7 @@ class Transients {
 		$cleaned = 0;
 		foreach ( $transient_names as $timeout_key ) {
 			// Extract actual transient name: _transient_timeout_foo -> foo
-			$transient_name = str_replace( '_transient_timeout_', '', $timeout_key );
+			$transient_name = substr( $timeout_key, strlen( '_transient_timeout_' ) );
 
 			delete_transient( $transient_name );
 			// Direct fallback cleanup for orphaned timeout keys
@@ -161,7 +198,7 @@ class Transients {
 
 			$cleaned = 0;
 			foreach ( $keys as $timeout_key ) {
-				$transient_name = str_replace( '_site_transient_timeout_', '', $timeout_key );
+				$transient_name = substr( $timeout_key, strlen( '_site_transient_timeout_' ) );
 				delete_site_transient( $transient_name );
 				$data_key = '_site_transient_' . $transient_name;
 				$wpdb->query(
@@ -192,7 +229,7 @@ class Transients {
 
 		$cleaned = 0;
 		foreach ( $keys as $timeout_key ) {
-			$transient_name = str_replace( '_site_transient_timeout_', '', $timeout_key );
+			$transient_name = substr( $timeout_key, strlen( '_site_transient_timeout_' ) );
 			delete_site_transient( $transient_name );
 			$data_key = '_site_transient_' . $transient_name;
 			$wpdb->query(

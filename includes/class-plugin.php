@@ -52,8 +52,19 @@ class Plugin {
 	 * Initialize WordPress hooks.
 	 */
 	private function init_hooks() {
+		// Version migrations for sites updating from an older release.
+		Upgrade::maybe_upgrade();
+
 		// Automated background scheduler
 		Scheduler::init();
+
+		// Tools → Site Health test and Info section (also used by the weekly Site Health cron).
+		Site_Health::init();
+
+		// WP-CLI: wp nexura-db ...
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			CLI::register();
+		}
 
 		// Admin interface
 		if ( is_admin() ) {

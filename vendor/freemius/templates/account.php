@@ -809,7 +809,7 @@
                                                 foreach ( $addons_to_show as $addon_id ) {
                                                     $is_addon_installed = isset( $installed_addons_ids_map[ $addon_id ] );
                                                     $addon_info         = $fs->_get_addon_info( $addon_id, $is_addon_installed );
-                                                    $is_addon_connected = isset( $addon_info['is_connected'] ) ? $addon_info['is_connected'] : false;
+                                                    $is_addon_connected = $addon_info['is_connected'];
 
                                                     $fs_addon = ( $is_addon_connected && $is_addon_installed ) ?
                                                         freemius( $addon_id ) :
@@ -817,7 +817,7 @@
 
                                                     $is_whitelabeled = is_object( $fs_addon ) ?
                                                         $fs_addon->is_whitelabeled( true ) :
-                                                        ( isset( $addon_info['is_whitelabeled'] ) ? $addon_info['is_whitelabeled'] : false );
+                                                        $addon_info['is_whitelabeled'];
 
                                                     if ( ! $is_whitelabeled ) {
                                                         $hide_all_addons_data = false;

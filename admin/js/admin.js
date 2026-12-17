@@ -7,6 +7,15 @@
 
 	var currentPreviewItem = null;
 
+	function esc(value) {
+		return $('<div>').text(value === null || typeof value === 'undefined' ? '' : String(value)).html();
+	}
+
+	function t(key, fallback) {
+		var strings = (window.nexuraDatabaseCleanerData && nexuraDatabaseCleanerData.strings) || {};
+		return strings[key] || fallback;
+	}
+
 	$(document).ready(function() {
 
 		// Toggle Health Score Calculation Info
@@ -173,7 +182,7 @@
 					var $row = $btn.closest('tr');
 					$row.attr('data-free', '0');
 					$row.find('td:nth-child(6)').html('<span class="nexdbc-badge nexdbc-badge-safe">Optimal</span> <span class="nexdbc-text-muted" style="font-size: 11px; margin-left: 4px;">(2 MB reserve)</span>');
-					showNotice('success', 'Table ' + tableName + ' optimized successfully! InnoDB extent buffer is optimal.');
+					showNotice('success', tableName + ': ' + ((response.data && response.data.message) ? response.data.message : 'OK'));
 					setTimeout(function() {
 						window.location.reload();
 					}, 800);
@@ -328,7 +337,32 @@
 					window.location.reload();
 				} else {
 					$btn.prop('disabled', false);
-					alert('Failed to update option.');
+					alert((response && response.data && response.data.message) ? response.data.message : t('error', 'Failed to update option.'));
+				}
+			}).fail(function() {
+				$btn.prop('disabled', false);
+				alert(nexuraDatabaseCleanerData.strings.error);
+			});
+		});
+
+		// Turn autoload off for an inactive plugin / inactive themes.
+		$('.nexdbc-btn-autoload-group-off').on('click', function() {
+			var $btn = $(this);
+			var question = t('confirm_autoload_group', 'Turn autoload off for all options of "%s"?').replace('%s', $btn.data('label'));
+			if (!window.confirm(question)) {
+				return;
+			}
+			$btn.prop('disabled', true);
+			$.post(nexuraDatabaseCleanerData.ajax_url, {
+				action: 'nexura_database_cleaner_autoload_group_off',
+				nonce: nexuraDatabaseCleanerData.nonce,
+				group: $btn.data('group')
+			}, function(response) {
+				if (response && response.success) {
+					window.location.reload();
+				} else {
+					$btn.prop('disabled', false);
+					alert((response && response.data && response.data.message) ? response.data.message : t('error', 'Failed to update option.'));
 				}
 			}).fail(function() {
 				$btn.prop('disabled', false);
@@ -350,13 +384,14 @@
 				action: 'nexura_database_cleaner_delete_cron',
 				nonce: nexuraDatabaseCleanerData.nonce,
 				hook: hook,
-				timestamp: timestamp
-			}, function(response) {
+				timestamp: timestamp,
+				key: $btn.data('key') || ''
+				}, function(response) {
 				if (response && response.success) {
 					$btn.closest('tr').fadeOut();
 				} else {
 					$btn.prop('disabled', false);
-					alert('Could not remove cron task.');
+					alert((response && response.data && response.data.message) ? response.data.message : t('cron_failed', 'Could not remove cron task.'));
 				}
 			}).fail(function() {
 				$btn.prop('disabled', false);
@@ -389,21 +424,21 @@
 			var item = data.item;
 			var rows = data.preview_rows;
 
-			$('#nexdbc-modal-title').text(item.title + ' (' + data.total_count + ' items)');
+			$('#nexdbc-modal-title').text(item.title + ' (' + data.total_count + ')');
 
 			var html = '<div class="nexdbc-preview-summary">';
-			html += '<p><strong>' + item.description + '</strong></p>';
-			html += '<p><em>Reason:</em> ' + item.why + '</p>';
-			html += '<p><small>Confidence: <strong>' + item.confidence + '</strong></small></p>';
+			html += '<p><strong>' + esc(item.description) + '</strong></p>';
+			html += '<p><em>' + esc(t('reason', 'Reason:')) + '</em> ' + esc(item.why) + '</p>';
+			html += '<p><small>' + esc(t('confidence', 'Confidence:')) + ' <strong>' + esc(item.confidence) + '</strong></small></p>';
 			html += '</div>';
 
 			if (rows && rows.length > 0) {
-				html += '<h4>Preview Sample (First ' + rows.length + ' rows)</h4>';
+				html += '<h4>' + esc(t('preview_sample', 'Preview sample, first rows:')) + ' ' + rows.length + '</h4>';
 				html += '<table class="nexdbc-preview-table"><thead><tr>';
 
 				var keys = Object.keys(rows[0]);
 				for (var k = 0; k < keys.length; k++) {
-					html += '<th>' + keys[k] + '</th>';
+					html += '<th>' + esc(keys[k]) + '</th>';
 				}
 				html += '</tr></thead><tbody>';
 
@@ -411,13 +446,13 @@
 					html += '<tr>';
 					for (var j = 0; j < keys.length; j++) {
 						var val = rows[i][keys[j]];
-						html += '<td>' + (val !== null ? $('<div>').text(val).html() : '<em>null</em>') + '</td>';
+						html += '<td>' + (val !== null ? esc(val) : '<em>null</em>') + '</td>';
 					}
 					html += '</tr>';
 				}
 				html += '</tbody></table>';
 			} else {
-				html += '<p>No preview rows available or already clean.</p>';
+				html += '<p>' + esc(t('no_preview', 'No preview rows available or already clean.')) + '</p>';
 			}
 
 			$('#nexdbc-modal-body').html(html);
@@ -509,9 +544,10 @@
 			var itemTitle = $itemRow.length ? $itemRow.data('title') : currentItemId;
 			var totalInitialCount = ($itemRow.length && $itemRow.data('count')) ? parseInt($itemRow.data('count'), 10) : 1;
 			var itemCleanedSoFar = 0;
+			var currentJobId = '';
 
 			$('#nexdbc-batch-title').text((isDryRun ? '[Dry Run] ' : '') + 'Processing: ' + itemTitle);
-			$('#nexdbc-batch-log').append('<div>Starting ' + itemTitle + '...</div>');
+			$('#nexdbc-batch-log').append($('<div>').text(t('starting', 'Starting') + ' ' + itemTitle + '...'));
 
 			function runBatchStep() {
 				$.post(nexuraDatabaseCleanerData.ajax_url, {
@@ -519,8 +555,9 @@
 					nonce: nexuraDatabaseCleanerData.nonce,
 					item_id: currentItemId,
 					dry_run: isDryRun ? 'true' : 'false',
-					batch_size: nexuraDatabaseCleanerData.batch_size
-				}, function(response) {
+					batch_size: nexuraDatabaseCleanerData.batch_size,
+					job_id: currentJobId
+					}, function(response) {
 					if (!response || !response.success) {
 						var batchError = (response && response.data && response.data.message) ? response.data.message : nexuraDatabaseCleanerData.strings.error;
 						$('#nexdbc-batch-log').append($('<div>', { 'class': 'nexdbc-text-danger', text: 'Error: ' + batchError }));
@@ -530,6 +567,10 @@
 					}
 
 					var data = response.data;
+					if (data.job_id) {
+						// Re-use the same job (and its lock) for every batch of this item.
+						currentJobId = data.job_id;
+					}
 					if (isDryRun) {
 						var inspectedCount = (typeof data.rows_before !== 'undefined') ? parseInt(data.rows_before, 10) : 0;
 						if (isNaN(inspectedCount)) {
@@ -540,8 +581,9 @@
 							totalInitialCount = inspectedCount;
 						}
 					} else {
-						itemCleanedSoFar += data.cleaned_count;
-						totalCleanedInSession += data.cleaned_count;
+						itemCleanedSoFar += parseInt(data.cleaned_count, 10) || 0;
+						totalCleanedInSession += parseInt(data.cleaned_count, 10) || 0;
+						totalInitialCount = Math.max(totalInitialCount, itemCleanedSoFar + (parseInt(data.remaining_count, 10) || 0));
 					}
 
 					var percent = totalInitialCount > 0 ? Math.min(100, Math.round((itemCleanedSoFar / totalInitialCount) * 100)) : 100;
@@ -552,10 +594,10 @@
 					var logText = isDryRun
 						? 'Inspected ' + itemTitle + ': ' + itemCleanedSoFar + ' matching records (Dry Run).'
 						: 'Cleaned ' + itemTitle + ': ' + data.cleaned_count + ' rows deleted (Remaining: ' + data.remaining_count + ', Verification: ' + (data.verification || 'Passed') + ').';
-					$('#nexdbc-batch-log').append('<div>' + logText + '</div>');
+					$('#nexdbc-batch-log').append($('<div>').text(logText));
 					$('#nexdbc-batch-log').scrollTop($('#nexdbc-batch-log')[0].scrollHeight);
 
-					if (data.is_complete || data.cleaned_count === 0) {
+					if (data.is_complete || !(parseInt(data.cleaned_count, 10) > 0)) {
 						queueIndex++;
 						setTimeout(processNextItem, 350);
 					} else {
@@ -579,7 +621,7 @@
 		var $notice = $('#nexdbc-global-notice');
 		$notice.removeClass('notice-success notice-error notice-info')
 			.addClass('notice notice-' + type + ' is-dismissible')
-			.html('<p>' + message + '</p>')
+			.empty().append($('<p>').text(message))
 			.show();
 	}
 

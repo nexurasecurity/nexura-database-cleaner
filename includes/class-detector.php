@@ -39,7 +39,7 @@ class Detector {
 				'title'       => __( 'Auto Drafts', 'nexura-database-cleaner' ),
 				'category'    => 'Posts',
 				'risk'        => Safety::RISK_SAFE,
-				'description' => __( 'Drafts created automatically by WordPress editor when opening a new post.', 'nexura-database-cleaner' ),
+				'description' => __( 'Drafts created automatically by the WordPress editor when opening a new post (older than 24 hours).', 'nexura-database-cleaner' ),
 				'why'         => __( 'Abandoned auto-drafts that were never completed or saved as formal drafts.', 'nexura-database-cleaner' ),
 				'confidence'  => 'High',
 			),
@@ -335,7 +335,7 @@ class Detector {
 			case 'expired_transients':
 				return Transients::preview_expired_transients( $limit );
 			case 'expired_site_transients':
-				return Transients::preview_expired_transients( $limit );
+				return Transients::preview_expired_site_transients( $limit );
 			case 'orphan_post_meta':
 				return Orphan_Meta::preview_orphan_post_meta( $limit );
 			case 'orphan_comment_meta':
@@ -346,9 +346,78 @@ class Detector {
 				return Orphan_Meta::preview_orphan_term_meta( $limit );
 			case 'orphan_term_relationships':
 				return Orphan_Meta::preview_orphan_term_relationships( $limit );
+			case 'duplicated_post_meta':
+				return Orphan_Meta::preview_duplicated_meta( 'post', $limit );
+			case 'duplicated_user_meta':
+				return Orphan_Meta::preview_duplicated_meta( 'user', $limit );
+			case 'duplicated_comment_meta':
+				return Orphan_Meta::preview_duplicated_meta( 'comment', $limit );
+			case 'oembed_caches':
+				return Orphan_Meta::preview_oembed_caches( $limit );
+			case 'as_completed_actions':
+				return Action_Scheduler::preview_actions( 'complete', $limit, 30 );
+			case 'as_failed_actions':
+				return Action_Scheduler::preview_actions( 'failed', $limit );
+			case 'as_canceled_actions':
+				return Action_Scheduler::preview_actions( 'canceled', $limit );
+			case 'as_orphan_logs':
+				return Action_Scheduler::preview_orphan_logs( $limit );
 			default:
 				$rows = apply_filters( 'nexura_database_cleaner_preview_item', null, $item_id, $limit );
 				return is_array( $rows ) ? $rows : array();
 		}
+	}
+	/**
+	 * Database tables a cleanup item writes to.
+	 *
+	 * Used for the before/after size record and the Pro automatic backup. Tables that
+	 * do not exist on this site are left out.
+	 *
+	 * @param string $item_id Item ID.
+	 * @return string[] Full table names.
+	 */
+	public static function item_tables( $item_id ) {
+		global $wpdb;
+
+		$post_tables    = array( $wpdb->posts, $wpdb->postmeta, $wpdb->term_relationships );
+		$comment_tables = array( $wpdb->comments, $wpdb->commentmeta );
+		$as_tables      = array( $wpdb->prefix . 'actionscheduler_actions', $wpdb->prefix . 'actionscheduler_logs' );
+
+		$map = array(
+			'revisions'                 => $post_tables,
+			'auto_drafts'               => $post_tables,
+			'trashed_posts'             => array_merge( $post_tables, $comment_tables ),
+			'spam_comments'             => $comment_tables,
+			'trashed_comments'          => $comment_tables,
+			'pingbacks'                 => $comment_tables,
+			'trackbacks'                => $comment_tables,
+			'expired_transients'        => array( $wpdb->options ),
+			'expired_site_transients'   => array( is_multisite() ? $wpdb->sitemeta : $wpdb->options ),
+			'orphan_post_meta'          => array( $wpdb->postmeta ),
+			'orphan_comment_meta'       => array( $wpdb->commentmeta ),
+			'orphan_user_meta'          => array( $wpdb->usermeta ),
+			'orphan_term_meta'          => array( $wpdb->termmeta ),
+			'orphan_term_relationships' => array( $wpdb->term_relationships ),
+			'duplicated_post_meta'      => array( $wpdb->postmeta ),
+			'duplicated_user_meta'      => array( $wpdb->usermeta ),
+			'duplicated_comment_meta'   => array( $wpdb->commentmeta ),
+			'oembed_caches'             => array( $wpdb->postmeta ),
+			'as_completed_actions'      => $as_tables,
+			'as_failed_actions'         => $as_tables,
+			'as_canceled_actions'       => $as_tables,
+			'as_orphan_logs'            => array( $wpdb->prefix . 'actionscheduler_logs' ),
+		);
+
+		$tables = isset( $map[ $item_id ] ) ? $map[ $item_id ] : array();
+
+		/**
+		 * Filter the tables a cleanup item writes to (Pro adds its WooCommerce items here).
+		 *
+		 * @param string[] $tables  Full table names.
+		 * @param string   $item_id Item ID.
+		 */
+		$tables = (array) apply_filters( 'nexura_database_cleaner_item_tables', $tables, $item_id );
+
+		return array_values( array_intersect( array_unique( array_map( 'strval', $tables ) ), Size_Tracker::existing_tables() ) );
 	}
 }

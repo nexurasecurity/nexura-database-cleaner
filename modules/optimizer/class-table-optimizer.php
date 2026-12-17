@@ -7,6 +7,8 @@
 
 namespace NexuraDatabaseCleaner\Modules\Optimizer;
 
+use NexuraDatabaseCleaner\Includes\Size_Tracker;
+
 use NexuraDatabaseCleaner\Includes\Database;
 use NexuraDatabaseCleaner\Includes\Safety;
 
@@ -104,7 +106,7 @@ class Table_Optimizer {
 		}
 
 		// Ensure table exists in our active database
-		$found = $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $table_name ) );
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 		if ( $found !== $table_name ) {
 			return array(
 				'success' => false,
@@ -112,22 +114,43 @@ class Table_Optimizer {
 			);
 		}
 
+		$size_before = Size_Tracker::allocated_bytes( $table_name );
+
 		// Run OPTIMIZE TABLE
 		$escaped_table = esc_sql( $table_name );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$res = $wpdb->get_row( "OPTIMIZE TABLE `{$escaped_table}`", ARRAY_A );
+		$rows = $wpdb->get_results( "OPTIMIZE TABLE `{$escaped_table}`", ARRAY_A );
 
-		$msg_text = isset( $res['Msg_text'] ) ? $res['Msg_text'] : 'OK';
-		$status   = isset( $res['Msg_type'] ) ? $res['Msg_type'] : 'status';
+		// InnoDB returns a "note" row (recreate + analyze) followed by the real status row.
+		$res      = self::summarize_result( $rows );
+		$msg_text = $res['message'];
+		$status   = $res['status'];
+
+		if ( 'error' === $status ) {
+			return array(
+				'success' => false,
+				'table'   => $table_name,
+				'status'  => $status,
+				'message' => $msg_text,
+			);
+		}
 
 		// Invalidate cached scan so dashboard reflects newly optimized tables.
 		delete_option( 'nexura_database_cleaner_last_scan_results' );
 
+		$size_after = Size_Tracker::allocated_bytes( $table_name );
+		if ( $size_before > 0 ) {
+			Size_Tracker::record_optimization( $table_name, $size_before, $size_after );
+			Size_Tracker::record_snapshot( 'optimize' );
+		}
+
 		return array(
-			'success' => true,
-			'table'   => $table_name,
-			'status'  => $status,
-			'message' => $msg_text,
+			'success'     => true,
+			'table'       => $table_name,
+			'status'      => $status,
+			'message'     => $msg_text,
+			'size_before' => $size_before,
+			'size_after'  => $size_after,
 		);
 	}
 
@@ -152,7 +175,7 @@ class Table_Optimizer {
 			);
 		}
 
-		$found = $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $table_name ) );
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 		if ( $found !== $table_name ) {
 			return array(
 				'success' => false,
@@ -162,10 +185,21 @@ class Table_Optimizer {
 
 		$escaped_table = esc_sql( $table_name );
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$res = $wpdb->get_row( "ANALYZE TABLE `{$escaped_table}`", ARRAY_A );
+		$rows = $wpdb->get_results( "ANALYZE TABLE `{$escaped_table}`", ARRAY_A );
 
-		$msg_text = isset( $res['Msg_text'] ) ? $res['Msg_text'] : 'OK';
-		$status   = isset( $res['Msg_type'] ) ? $res['Msg_type'] : 'status';
+		// InnoDB returns a "note" row (recreate + analyze) followed by the real status row.
+		$res      = self::summarize_result( $rows );
+		$msg_text = $res['message'];
+		$status   = $res['status'];
+
+		if ( 'error' === $status ) {
+			return array(
+				'success' => false,
+				'table'   => $table_name,
+				'status'  => $status,
+				'message' => $msg_text,
+			);
+		}
 
 		return array(
 			'success' => true,
@@ -173,5 +207,28 @@ class Table_Optimizer {
 			'status'  => $status,
 			'message' => $msg_text,
 		);
+	}
+
+	/**
+	 * Reduce the multi-row result of OPTIMIZE/ANALYZE TABLE to one status.
+	 *
+	 * @param array|null $rows Result rows (Table, Op, Msg_type, Msg_text).
+	 * @return array{status:string,message:string}
+	 */
+	private static function summarize_result( $rows ) {
+		$status  = 'status';
+		$message = 'OK';
+		foreach ( (array) $rows as $row ) {
+			$type = isset( $row['Msg_type'] ) ? strtolower( (string) $row['Msg_type'] ) : '';
+			$text = isset( $row['Msg_text'] ) ? (string) $row['Msg_text'] : '';
+			if ( 'error' === $type ) {
+				return array( 'status' => 'error', 'message' => $text );
+			}
+			if ( 'status' === $type ) {
+				$status  = 'status';
+				$message = $text;
+			}
+		}
+		return array( 'status' => $status, 'message' => $message );
 	}
 }

@@ -174,6 +174,50 @@ $wc_analysis        = WooCommerce::analyze();
 			<?php endif; ?>
 		</p>
 
+		<?php $autoload_sources = Options::autoload_by_source(); ?>
+		<?php if ( ! empty( $autoload_sources['groups'] ) ) : ?>
+			<h4><?php esc_html_e( 'Autoload by source', 'nexura-database-cleaner' ); ?></h4>
+			<p class="description"><?php esc_html_e( 'Which plugin, theme or core part loads how much on every page. Options are matched to their owner by name, so treat the owner as a good guess.', 'nexura-database-cleaner' ); ?></p>
+			<table class="wp-list-table widefat fixed striped nexdbc-table-small nexdbc-autoload-sources">
+				<thead>
+					<tr>
+						<th style="width: 30%;"><?php esc_html_e( 'Source', 'nexura-database-cleaner' ); ?></th>
+						<th style="width: 24%;"><?php esc_html_e( 'Autoloaded size', 'nexura-database-cleaner' ); ?></th>
+						<th style="width: 46%;"><?php esc_html_e( 'Suggestion', 'nexura-database-cleaner' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( array_slice( $autoload_sources['groups'], 0, 15 ) as $source_group ) : ?>
+						<tr>
+							<td>
+								<strong><?php echo esc_html( $source_group['label'] ); ?></strong>
+								<?php if ( 'plugin' === $source_group['type'] ) : ?>
+									<span class="nexdbc-badge <?php echo esc_attr( $source_group['active'] ? 'nexdbc-badge-safe' : 'nexdbc-badge-warning' ); ?>"><?php echo esc_html( $source_group['active'] ? __( 'Active', 'nexura-database-cleaner' ) : __( 'Inactive', 'nexura-database-cleaner' ) ); ?></span>
+								<?php endif; ?>
+								<div class="nexdbc-source-names" title="<?php echo esc_attr( implode( ', ', wp_list_pluck( $source_group['top'], 'name' ) ) ); ?>">
+									<?php
+									/* translators: 1: number of options, 2: example option name */
+									printf( esc_html( _n( '%1$s option, e.g. %2$s', '%1$s options, e.g. %2$s', $source_group['count'], 'nexura-database-cleaner' ) ), esc_html( number_format_i18n( $source_group['count'] ) ), '<code>' . esc_html( $source_group['top'][0]['name'] ) . '</code>' );
+									?>
+								</div>
+							</td>
+							<td>
+								<?php echo esc_html( $source_group['bytes_human'] ); ?>
+								<div class="nexdbc-share"><span style="width: <?php echo esc_attr( max( 1, round( 100 * $source_group['share'], 1 ) ) ); ?>%;"></span></div>
+								<small><?php echo esc_html( round( 100 * $source_group['share'], 1 ) . '%' ); ?></small>
+							</td>
+							<td>
+								<?php echo esc_html( $source_group['suggestion'] ? $source_group['suggestion'] : '—' ); ?>
+								<?php if ( ! empty( $source_group['can_disable'] ) ) : ?>
+									<p><button type="button" class="button button-small nexdbc-btn-autoload-group-off" data-group="<?php echo esc_attr( $source_group['key'] ); ?>" data-label="<?php echo esc_attr( $source_group['label'] ); ?>"><?php esc_html_e( 'Turn autoload off for these options', 'nexura-database-cleaner' ); ?></button></p>
+								<?php endif; ?>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
+
 		<?php if ( ! empty( $large_options ) ) : ?>
 			<h4><?php esc_html_e( 'Largest Options in Database (> 50 KB)', 'nexura-database-cleaner' ); ?></h4>
 			<table class="wp-list-table widefat fixed striped nexdbc-table-small">
@@ -191,12 +235,15 @@ $wc_analysis        = WooCommerce::analyze();
 							<td><code><?php echo esc_html( $opt['option_name'] ); ?></code></td>
 							<td><?php echo esc_html( $opt['size_human'] ); ?></td>
 							<td>
-								<span class="nexdbc-badge <?php echo esc_attr( 'yes' === $opt['autoload'] ? 'nexdbc-badge-warning' : 'nexdbc-badge-safe' ); ?>">
-									<?php echo esc_html( $opt['autoload'] ); ?>
+								<span class="nexdbc-badge <?php echo esc_attr( ! empty( $opt['is_autoloaded'] ) ? 'nexdbc-badge-warning' : 'nexdbc-badge-safe' ); ?>">
+									<?php echo esc_html( ! empty( $opt['is_autoloaded'] ) ? __( 'On', 'nexura-database-cleaner' ) : __( 'Off', 'nexura-database-cleaner' ) ); ?>
+									<small>(<?php echo esc_html( $opt['autoload'] ); ?>)</small>
 								</span>
 							</td>
 							<td style="text-align: right;">
-								<?php if ( 'yes' === $opt['autoload'] ) : ?>
+								<?php if ( ! empty( $opt['is_protected'] ) ) : ?>
+									<span class="nexdbc-badge nexdbc-badge-core"><?php esc_html_e( 'Protected', 'nexura-database-cleaner' ); ?></span>
+								<?php elseif ( ! empty( $opt['is_autoloaded'] ) ) : ?>
 									<button type="button" class="button button-small nexdbc-btn-toggle-autoload" data-id="<?php echo esc_attr( $opt['option_id'] ); ?>" data-autoload="no">
 										<?php esc_html_e( 'Disable Autoload', 'nexura-database-cleaner' ); ?>
 									</button>
@@ -240,7 +287,7 @@ $wc_analysis        = WooCommerce::analyze();
 							<span class="nexdbc-badge nexdbc-badge-warning"><?php esc_html_e( 'No Callback Registered', 'nexura-database-cleaner' ); ?></span>
 						</td>
 						<td style="text-align: right;">
-							<button type="button" class="button button-small nexdbc-btn-delete-cron" data-hook="<?php echo esc_attr( $ev['hook'] ); ?>" data-timestamp="<?php echo esc_attr( $ev['timestamp'] ); ?>">
+							<button type="button" class="button button-small nexdbc-btn-delete-cron" data-hook="<?php echo esc_attr( $ev['hook'] ); ?>" data-timestamp="<?php echo esc_attr( $ev['timestamp'] ); ?>" data-key="<?php echo esc_attr( $ev['key'] ); ?>">
 								<?php esc_html_e( 'Unschedule', 'nexura-database-cleaner' ); ?>
 							</button>
 						</td>

@@ -35,7 +35,7 @@ foreach ( $detections as $id => $item ) {
 			<h2><?php esc_html_e( 'Database Scan Details', 'nexura-database-cleaner' ); ?></h2>
 			<p>
 				<?php esc_html_e( 'Last scanned:', 'nexura-database-cleaner' ); ?>
-				<strong><?php echo esc_html( get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $timestamp ), 'F j, Y g:i a' ) ); ?></strong>
+				<strong><?php echo esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $timestamp ) ); ?></strong>
 			</p>
 			<?php
 			nexura_database_cleaner_upgrade_prompt(

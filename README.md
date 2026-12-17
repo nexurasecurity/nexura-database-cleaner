@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Requires%20PHP-7.4%2B-informational?style=flat-square" alt="Requires PHP 7.4+">
   </a>
   <a href="https://wordpress.org/plugins/nexura-database-cleaner/" target="_blank">
-    <img src="https://img.shields.io/badge/Tested%20up%20to-7.1-brightgreen?style=flat-square" alt="Tested up to 7.1">
+    <img src="https://img.shields.io/badge/Tested%20up%20to-7.2-brightgreen?style=flat-square" alt="Tested up to 7.2">
   </a>
   <a href="LICENSE" target="_blank">
     <img src="https://img.shields.io/badge/License-GPLv2-blue?style=flat-square" alt="License GPLv2">
@@ -53,8 +53,13 @@
 - 📊 **Database Health Audit Score (0–100)** — Transparent calculation with zero arbitrary deductions
 - 🔍 **Safe Dry Run & Preview Mode** — Inspect matched rows before deleting a single record
 - ⚡ **Asynchronous Batch Processing** — No timeouts, no 504 errors, no server overload
-- 🗂️ **Full Cleanup Audit Trail** — Rows removed, bytes reclaimed, and timestamps logged for every operation
-- ⏱️ **Automated Scheduled Maintenance** — Daily, Weekly, or Monthly background cleanups via WP-Cron
+- 🗂️ **Full Cleanup Audit Trail** — Job ID, rows removed, mode (dry run or live), and timestamps logged for every operation
+- ⏱️ **Automated Scheduled Maintenance** — Daily, Weekly, or Monthly background cleanups via WP-Cron, with an optional email summary
+- 🔐 **One Job at a Time** — A cleanup lock stops two cleanups (manual or scheduled) from running on the same tables at once
+- 📈 **Size History & Before/After Charts** — Reports screen charts database size over time and shows each optimized table and cleanup before and after
+- 🧩 **Autoload by Plugin** — See which plugin, theme, or core part loads how much on every page, and turn autoload off for inactive plugins in one click
+- 🩺 **Site Health Check** — Adds a "Database health" test and a Database Cleaner section to `Tools → Site Health`
+- 💻 **WP-CLI Commands** — `wp nexura-db scan`, `clean`, `optimize`, `autoload`, `items`, and `history` for hosts, agencies, and scripts
 - 🔒 **Risk Level Classification** — Every item is classified by risk: Safe / Low / Medium / High
 - 🛡️ **Pre-Cleanup Backup Safety Prompt** — Displays safety recommendations before bulk deletion operations
 - 🏗️ **InnoDB Extent Awareness** — Correctly identifies 2 MB MySQL extent baselines vs. real fragmentation
@@ -184,7 +189,7 @@
 | WordPress | 5.8+ |
 | PHP | 7.4+ |
 | MySQL / MariaDB | 5.6+ |
-| Tested Up To | WordPress 7.1 |
+| Tested Up To | WordPress 7.2 |
 
 ---
 
@@ -204,6 +209,21 @@ This plugin uses [Freemius](https://freemius.com) for optional usage tracking, l
 ---
 
 ## 📄 Changelog
+
+### 1.1.0
+- **Fixed:** A cleanup larger than one batch stopped after the first batch with "Another cleanup is already in progress". Every batch of one job now shares the same job ID.
+- **Fixed:** Scheduled cleanups did not delete anything because the scheduler and the cleaner both tried to take the cleanup lock.
+- **Fixed:** The cleanup lock was not released when a job removed 0 rows, which blocked the next cleanup for up to 10 minutes.
+- **Fixed:** The audit log recorded only the last batch. It now records the total for the whole job.
+- **Fixed:** Duplicate post, user, and comment meta counts showed the number of pairs, not the number of rows that will be removed.
+- **Fixed:** Auto-drafts from an editor that is open right now could be deleted. Auto-drafts touched in the last 24 hours are now kept (filter: `nexura_database_cleaner_auto_draft_min_age`).
+- **Fixed:** Orphaned term relationships could include link categories and taxonomies of other object types.
+- **Fixed:** Unscheduling a cron event that was scheduled with arguments did nothing.
+- **Fixed:** The autoload toggle and autoload size used the old `yes`/`no` values. WordPress 6.6+ values (`on`, `auto-on`, `auto`, `off`) are now supported, and core options such as `WPLANG` and `{prefix}user_roles` are protected.
+- **Fixed:** The "last scan" time was shifted twice by the site timezone.
+- **Fixed:** InnoDB tables were reported as failed after a successful OPTIMIZE.
+- **Fixed:** A fatal "Cannot redeclare" error when the Free and Pro builds were both active.
+- **Fixed:** The email report could lower the PHP memory limit on servers with a high limit.
 
 ### 1.0.0 — Initial Release
 - Full Database Health Audit with transparent 0–100 score

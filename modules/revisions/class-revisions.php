@@ -17,6 +17,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Revisions {
 
 	/**
+	 * Auto-drafts younger than this are left alone: one may belong to an editor
+	 * screen that is open right now. WordPress itself purges them after 7 days.
+	 */
+	const AUTO_DRAFT_MIN_AGE = DAY_IN_SECONDS;
+
+	/**
+	 * Site-local cutoff date for auto-drafts that are safe to delete.
+	 *
+	 * @return string
+	 */
+	private static function auto_draft_cutoff() {
+		// Drafts keep post_modified_gmt at 0000-00-00, so compare the site-local post_modified column.
+		return wp_date( 'Y-m-d H:i:s', time() - (int) apply_filters( 'nexura_database_cleaner_auto_draft_min_age', self::AUTO_DRAFT_MIN_AGE ) );
+	}
+
+	/**
 	 * Count post revisions.
 	 *
 	 * @return int
@@ -33,7 +49,12 @@ class Revisions {
 	 */
 	public static function count_auto_drafts() {
 		global $wpdb;
-		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'auto-draft'" );
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'auto-draft' AND post_modified < %s",
+				self::auto_draft_cutoff()
+			)
+		);
 	}
 
 	/**
@@ -75,7 +96,8 @@ class Revisions {
 		$limit = absint( $limit );
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT ID, post_title, post_date FROM {$wpdb->posts} WHERE post_status = 'auto-draft' ORDER BY ID DESC LIMIT %d",
+				"SELECT ID, post_title, post_type, post_date FROM {$wpdb->posts} WHERE post_status = 'auto-draft' AND post_modified < %s ORDER BY ID DESC LIMIT %d",
+				self::auto_draft_cutoff(),
 				$limit
 			),
 			ARRAY_A
@@ -151,7 +173,8 @@ class Revisions {
 
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT ID FROM {$wpdb->posts} WHERE post_status = 'auto-draft' LIMIT %d",
+				"SELECT ID FROM {$wpdb->posts} WHERE post_status = 'auto-draft' AND post_modified < %s LIMIT %d",
+				self::auto_draft_cutoff(),
 				$batch_size
 			)
 		);

@@ -25,7 +25,7 @@ $nexura_database_cleaner_free_plan    = $nexura_database_cleaner_fs && $nexura_d
 		<?php else : ?>
 			<p><?php esc_html_e( 'No Pro license is active on this site. The other menus keep working. Nothing there is removed when you upgrade.', 'nexura-database-cleaner' ); ?></p>
 		<?php endif; ?>
-		<p><?php esc_html_e( 'Upgrade when you need to delete leftover plugin tables and options, back up a table, or give each cleaner its own schedule.', 'nexura-database-cleaner' ); ?></p>
+		<p><?php esc_html_e( 'Upgrade when you want an automatic backup before every cleanup, to delete leftover plugin tables and options, or to give each cleaner its own schedule.', 'nexura-database-cleaner' ); ?></p>
 
 		<div class="nexdbc-compare">
 			<div class="nexdbc-compare-free">
@@ -34,7 +34,8 @@ $nexura_database_cleaner_free_plan    = $nexura_database_cleaner_fs && $nexura_d
 					<li><?php esc_html_e( 'Health score, scan, dry run, and batch cleanup', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'Revisions, auto-drafts, trash, spam, pingbacks, and expired transients', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'Orphan and duplicate meta, plus oEmbed cache', 'nexura-database-cleaner' ); ?></li>
-					<li><?php esc_html_e( 'Table optimize, autoload toggle, and cron analyzer', 'nexura-database-cleaner' ); ?></li>
+					<li><?php esc_html_e( 'Table optimize, autoload toggle, autoload by plugin, and cron analyzer', 'nexura-database-cleaner' ); ?></li>
+					<li><?php esc_html_e( 'Size history and before/after charts, Site Health check, and WP-CLI commands', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'Reports and one daily, weekly, or monthly schedule', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'Settings lists inactive-plugin tables. It does not delete them.', 'nexura-database-cleaner' ); ?></li>
 				</ul>
@@ -46,6 +47,7 @@ $nexura_database_cleaner_free_plan    = $nexura_database_cleaner_fs && $nexura_d
 					<li><?php esc_html_e( 'Delete leftover options from inactive plugins', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'WooCommerce sessions, orphan variations, order items & meta, webhook logs, and orphan lookup rows in Scan', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'Hourly, daily, weekly, or monthly schedule per cleaner, plus an email summary', 'nexura-database-cleaner' ); ?></li>
+					<li><?php esc_html_e( 'Automatic backup of the affected tables before every cleanup', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'SQL backup, MyISAM to InnoDB, column and index browser', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'Search inside options and post meta', 'nexura-database-cleaner' ); ?></li>
 					<li><?php esc_html_e( 'Multisite network cleanup', 'nexura-database-cleaner' ); ?></li>

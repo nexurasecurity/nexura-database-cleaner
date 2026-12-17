@@ -65,6 +65,8 @@ class Reporter {
 			'storage_status' => $storage_status,
 			'freed_human'    => $storage_status, // Backward compatibility
 			'dry_run'        => ! empty( $entry['dry_run'] ),
+			'bytes_estimated' => isset( $entry['bytes_estimated'] ) ? max( 0, (float) $entry['bytes_estimated'] ) : 0,
+			'tables'         => isset( $entry['tables'] ) && is_array( $entry['tables'] ) ? array_map( 'sanitize_text_field', $entry['tables'] ) : array(),
 		);
 
 		// Prepend latest entry

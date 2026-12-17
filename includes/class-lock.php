@@ -54,7 +54,17 @@ class Lock {
 			'expires'    => time() + $ttl,
 		);
 
-		return set_transient( self::LOCK_TRANSIENT, $lock_data, $ttl );
+		$saved = set_transient( self::LOCK_TRANSIENT, $lock_data, $ttl );
+
+		// set_transient() returns false when the stored value is unchanged, which happens
+		// when the same job takes the lock twice within one second (fast batches, WP-CLI).
+		// That is a successful refresh, not a conflict.
+		if ( ! $saved ) {
+			$current = get_transient( self::LOCK_TRANSIENT );
+			$saved   = is_array( $current ) && isset( $current['job_id'] ) && $current['job_id'] === $lock_data['job_id'];
+		}
+
+		return $saved;
 	}
 
 	/**

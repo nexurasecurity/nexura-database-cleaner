@@ -32,6 +32,30 @@ class Scheduler {
 	}
 
 	/**
+	 * Make sure the cron event exists when the schedule is enabled, and does not
+	 * exist when it is disabled. Safe to call on every request.
+	 */
+	public static function ensure_scheduled() {
+		if ( ! has_filter( 'cron_schedules', array( __CLASS__, 'add_cron_schedules' ) ) ) {
+			add_filter( 'cron_schedules', array( __CLASS__, 'add_cron_schedules' ) );
+		}
+
+		$settings = self::get_settings();
+		$next     = wp_next_scheduled( self::CRON_HOOK );
+
+		if ( empty( $settings['enabled'] ) ) {
+			if ( $next ) {
+				wp_clear_scheduled_hook( self::CRON_HOOK );
+			}
+			return;
+		}
+
+		if ( ! $next ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, $settings['frequency'], self::CRON_HOOK );
+		}
+	}
+
+	/**
 	 * Add weekly and monthly schedules if missing.
 	 *
 	 * @param array $schedules
@@ -96,13 +120,6 @@ class Scheduler {
 		$frequency = in_array( $frequency, array( 'daily', 'weekly', 'monthly' ), true ) ? $frequency : 'weekly';
 		$items     = is_array( $items ) ? array_map( 'sanitize_key', $items ) : array();
 
-		// Always clear existing schedule first.
-		wp_clear_scheduled_hook( self::CRON_HOOK );
-
-		if ( $enabled ) {
-			wp_schedule_event( time() + HOUR_IN_SECONDS, $frequency, self::CRON_HOOK );
-		}
-
 		$current                          = self::get_settings();
 		$current['enabled']               = $enabled;
 		$current['frequency']             = $frequency;
@@ -111,7 +128,14 @@ class Scheduler {
 		$current['email_recipient']       = sanitize_email( $email_recipient );
 		$current['email_only_on_cleaned'] = (bool) $email_only_on_cleaned;
 
-		return update_option( self::OPTION_SETTINGS, $current, false );
+		unset( $current['next_run'] );
+		update_option( self::OPTION_SETTINGS, $current, false );
+
+		// Re-create the event so a changed frequency takes effect immediately.
+		wp_clear_scheduled_hook( self::CRON_HOOK );
+		self::ensure_scheduled();
+
+		return true;
 	}
 
 	/**
@@ -171,6 +195,17 @@ class Scheduler {
 				// Clean up to 5 batches per item to avoid timeouts.
 				$max_batches      = 5;
 				$cleaned_for_item = 0;
+				$blocked_message  = '';
+				$rows_before_item = Detector::count_item( $item_id );
+				if ( $rows_before_item <= 0 ) {
+					$items_summary[] = array(
+						'id'        => $item_id,
+						'label'     => $item_name,
+						'count'     => 0,
+						'frequency' => $settings['frequency'],
+					);
+					continue;
+				}
 
 				while ( $max_batches > 0 ) {
 					// Time budget guard inside batch loop.
@@ -178,9 +213,14 @@ class Scheduler {
 						break;
 					}
 
-					$res = Cleaner::clean_batch( $item_id, 100, false );
+					// Pass this run's job ID so the batch re-uses the lock held by the scheduler
+					// (a new job ID would be rejected as "another cleanup is running").
+					$res = Cleaner::clean_batch( $item_id, 100, false, $job_id, array( 'log' => false, 'lock' => false ) );
 					if ( ! empty( $res['cleaned_count'] ) ) {
 						$cleaned_for_item += (int) $res['cleaned_count'];
+					}
+					if ( isset( $res['status'] ) && 'BLOCKED' === $res['status'] ) {
+						$blocked_message = isset( $res['message'] ) ? $res['message'] : '';
 					}
 					if ( ! empty( $res['is_complete'] ) || empty( $res['success'] ) ) {
 						break;
@@ -191,19 +231,38 @@ class Scheduler {
 					$max_batches--;
 				}
 
+				if ( '' !== $blocked_message ) {
+					Reporter::log( array(
+						'job_id'         => $job_id,
+						'item_id'        => $item_id,
+						'item_name'      => $item_name . ' (Auto-Scheduled)',
+						'rows_before'    => $rows_before_item,
+						'rows_deleted'   => 0,
+						'rows_after'     => $rows_before_item,
+						'status'         => 'FAILED',
+						'verification'   => 'Partial',
+						'storage_status' => $blocked_message,
+					) );
+				}
+
 				if ( $cleaned_for_item > 0 ) {
-					$total_cleaned += $cleaned_for_item;
+					$total_cleaned  += $cleaned_for_item;
+					$rows_after_item = Detector::count_item( $item_id );
+					$item_tables     = Detector::item_tables( $item_id );
+					$bytes_estimated = Size_Tracker::estimate_removed_bytes( $item_tables, $cleaned_for_item );
 
 					Reporter::log( array(
 						'job_id'         => $job_id,
 						'item_id'        => $item_id,
 						'item_name'      => $item_name . ' (Auto-Scheduled)',
 						'rows_deleted'   => $cleaned_for_item,
-						'rows_before'    => $cleaned_for_item,
-						'rows_after'     => 0,
-						'status'         => 'SUCCESS',
-						'verification'   => 'Passed',
-						'storage_status' => __( 'Estimated data affected', 'nexura-database-cleaner' ),
+						'rows_before'    => $rows_before_item,
+						'rows_after'     => $rows_after_item,
+						'status'         => ( 0 === $rows_after_item ) ? 'SUCCESS' : 'PARTIAL',
+						'verification'   => ( $rows_after_item <= max( 0, $rows_before_item - $cleaned_for_item ) ) ? 'Passed' : 'Partial',
+						'storage_status' => Cleaner::storage_label( $bytes_estimated ),
+						'bytes_estimated' => $bytes_estimated,
+						'tables'         => $item_tables,
 					) );
 				}
 
@@ -215,7 +274,8 @@ class Scheduler {
 				);
 			}
 
-			$settings['last_run'] = current_time( 'timestamp' );
+			$settings['last_run'] = time();
+			unset( $settings['next_run'] );
 			update_option( self::OPTION_SETTINGS, $settings, false );
 
 			$duration = round( microtime( true ) - $start_time, 2 );
