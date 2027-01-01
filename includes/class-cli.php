@@ -243,6 +243,9 @@ class CLI {
 				$deleted += (int) $result['rows_deleted'];
 				$after    = (int) $result['remaining_count'];
 				$status   = $result['status'];
+				if ( 'FAILED' === $status ) {
+					$failed = true;
+				}
 				++$guard;
 			} while ( empty( $result['is_complete'] ) && $guard < 100000 );
 

@@ -48,6 +48,16 @@
 
 ---
 
+## 🎬 Video Walkthrough
+
+### Watch: how to clean your WordPress database (5 minutes)
+
+[![Watch: how to clean your WordPress database (5 minutes)](https://img.youtube.com/vi/uIH9CH_LMcc/maxresdefault.jpg)](https://www.youtube.com/watch?v=uIH9CH_LMcc)
+
+> This video uses the Free version only: install, scan, preview, Dry Run, cleanup, table optimization, autoload and scheduling.
+
+---
+
 ## ✨ Key Features
 
 - 📊 **Database Health Audit Score (0–100)** — Transparent calculation with zero arbitrary deductions
@@ -209,6 +219,23 @@ This plugin uses [Freemius](https://freemius.com) for optional usage tracking, l
 ---
 
 ## 📄 Changelog
+
+### 1.1.1
+- **Fixed:** Duplicate meta cleanup ignored upper and lower case and accents, so two different values such as "Red" and "red" could count as duplicates. Only exact copies are removed now.
+- **Fixed:** One failed request during a cleanup could block the items after it. The request is now repeated, and the log shows clearly when an item could not be cleaned.
+- **Fixed:** An item that could not be cleaned was marked as passed. It is now shown as failed, also in the history.
+- **Fixed:** The removed size in the reports could be far too high. It now matches the estimate of the scan.
+- **Fixed:** Tables of WP File Upload could be listed as Wordfence tables, and paid editions of some plugins as inactive.
+- **Fixed:** The preview of canceled Action Scheduler actions could be empty.
+- **Fixed:** The cleanup progress kept the numbers of the previous item, and the newest log line could be cut off.
+- **Fixed:** The upgrade note touched the text above it.
+- **Pro:** Fixed the cleanup of orphaned product lookup rows, which did not remove anything.
+- **Pro:** Automatic backups from the last 3 hours are never removed, so a large cleanup keeps all of its own backups.
+- **Pro:** SQL backups are written in smaller parts, so they import on servers with a low packet limit.
+- **Pro:** Fixed hourly schedules that ran every second hour, and partly finished scheduled cleanups that were missing from the history.
+- **Pro:** Dropping or converting a table now reports an error if the database refuses it.
+- **Pro:** WooCommerce items appear in the scan right after activation.
+- **Pro:** Network cleanup handles subsites with and without Action Scheduler correctly.
 
 ### 1.1.0
 - **Fixed:** A cleanup larger than one batch stopped after the first batch with "Another cleanup is already in progress". Every batch of one job now shares the same job ID.

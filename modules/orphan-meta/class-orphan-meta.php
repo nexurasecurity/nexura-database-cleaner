@@ -329,6 +329,11 @@ class Orphan_Meta {
 		return $cleaned;
 	}
 
+	/*
+	 * Duplicates are compared byte by byte. The default collation ignores case and accents, so a
+	 * plain "=" would treat "Red" and "red" as the same value and delete one of them.
+	 */
+
 	/**
 	 * Count duplicated post metadata.
 	 * Optimized for large (2GB - 4GB+) databases.
@@ -348,9 +353,9 @@ class Orphan_Meta {
 			 FROM {$wpdb->postmeta} pm1
 			 INNER JOIN {$wpdb->postmeta} pm2 
 			   ON pm1.post_id = pm2.post_id 
-			   AND pm1.meta_key = pm2.meta_key 
-			   AND LEFT(pm1.meta_value, 255) = LEFT(pm2.meta_value, 255)
-			   AND (pm1.meta_value = pm2.meta_value OR (pm1.meta_value IS NULL AND pm2.meta_value IS NULL))
+			   AND pm1.meta_key = pm2.meta_key
+			   AND CAST(pm1.meta_key AS BINARY) = CAST(pm2.meta_key AS BINARY)
+			   AND CAST(pm1.meta_value AS BINARY) <=> CAST(pm2.meta_value AS BINARY)
 			   AND pm1.meta_id > pm2.meta_id"
 		);
 	}
@@ -371,9 +376,9 @@ class Orphan_Meta {
 				 FROM {$wpdb->postmeta} pm1
 				 INNER JOIN {$wpdb->postmeta} pm2 
 				   ON pm1.post_id = pm2.post_id 
-				   AND pm1.meta_key = pm2.meta_key 
-				   AND LEFT(pm1.meta_value, 255) = LEFT(pm2.meta_value, 255)
-				   AND (pm1.meta_value = pm2.meta_value OR (pm1.meta_value IS NULL AND pm2.meta_value IS NULL))
+				   AND pm1.meta_key = pm2.meta_key
+				   AND CAST(pm1.meta_key AS BINARY) = CAST(pm2.meta_key AS BINARY)
+				   AND CAST(pm1.meta_value AS BINARY) <=> CAST(pm2.meta_value AS BINARY)
 				   AND pm1.meta_id > pm2.meta_id
 				 LIMIT %d",
 				$batch_size
@@ -402,7 +407,8 @@ class Orphan_Meta {
 			 INNER JOIN {$wpdb->usermeta} um2 
 			   ON um1.user_id = um2.user_id 
 			   AND um1.meta_key = um2.meta_key 
-			   AND (um1.meta_value = um2.meta_value OR (um1.meta_value IS NULL AND um2.meta_value IS NULL))
+			   AND CAST(um1.meta_key AS BINARY) = CAST(um2.meta_key AS BINARY)
+			   AND CAST(um1.meta_value AS BINARY) <=> CAST(um2.meta_value AS BINARY)
 			   AND um1.umeta_id > um2.umeta_id"
 		);
 	}
@@ -424,7 +430,8 @@ class Orphan_Meta {
 				 INNER JOIN {$wpdb->usermeta} um2 
 				   ON um1.user_id = um2.user_id 
 				   AND um1.meta_key = um2.meta_key 
-				   AND (um1.meta_value = um2.meta_value OR (um1.meta_value IS NULL AND um2.meta_value IS NULL))
+				   AND CAST(um1.meta_key AS BINARY) = CAST(um2.meta_key AS BINARY)
+				   AND CAST(um1.meta_value AS BINARY) <=> CAST(um2.meta_value AS BINARY)
 				   AND um1.umeta_id > um2.umeta_id
 				 LIMIT %d",
 				$batch_size
@@ -453,7 +460,8 @@ class Orphan_Meta {
 			 INNER JOIN {$wpdb->commentmeta} cm2 
 			   ON cm1.comment_id = cm2.comment_id 
 			   AND cm1.meta_key = cm2.meta_key 
-			   AND (cm1.meta_value = cm2.meta_value OR (cm1.meta_value IS NULL AND cm2.meta_value IS NULL))
+			   AND CAST(cm1.meta_key AS BINARY) = CAST(cm2.meta_key AS BINARY)
+			   AND CAST(cm1.meta_value AS BINARY) <=> CAST(cm2.meta_value AS BINARY)
 			   AND cm1.meta_id > cm2.meta_id"
 		);
 	}
@@ -475,7 +483,8 @@ class Orphan_Meta {
 				 INNER JOIN {$wpdb->commentmeta} cm2 
 				   ON cm1.comment_id = cm2.comment_id 
 				   AND cm1.meta_key = cm2.meta_key 
-				   AND (cm1.meta_value = cm2.meta_value OR (cm1.meta_value IS NULL AND cm2.meta_value IS NULL))
+				   AND CAST(cm1.meta_key AS BINARY) = CAST(cm2.meta_key AS BINARY)
+				   AND CAST(cm1.meta_value AS BINARY) <=> CAST(cm2.meta_value AS BINARY)
 				   AND cm1.meta_id > cm2.meta_id
 				 LIMIT %d",
 				$batch_size
@@ -627,7 +636,8 @@ class Orphan_Meta {
 				 INNER JOIN {$table} m2
 				   ON m1.{$obj} = m2.{$obj}
 				   AND m1.meta_key = m2.meta_key
-				   AND (m1.meta_value = m2.meta_value OR (m1.meta_value IS NULL AND m2.meta_value IS NULL))
+				   AND CAST(m1.meta_key AS BINARY) = CAST(m2.meta_key AS BINARY)
+				   AND CAST(m1.meta_value AS BINARY) <=> CAST(m2.meta_value AS BINARY)
 				   AND m1.{$id_col} > m2.{$id_col}
 				 GROUP BY m1.{$id_col}, m1.{$obj}, m1.meta_key, m1.meta_value
 				 ORDER BY m1.{$id_col} DESC

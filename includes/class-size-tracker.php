@@ -105,26 +105,6 @@ class Size_Tracker {
 	}
 
 	/**
-	 * Rough size of the row data a cleanup removed: rows x average row length of the
-	 * item's main table. It is an estimate and is always labelled as one.
-	 *
-	 * @param string[] $tables Item tables; the first one is the main table.
-	 * @param int      $rows   Rows removed.
-	 * @return float
-	 */
-	public static function estimate_removed_bytes( $tables, $rows ) {
-		$tables = array_values( (array) $tables );
-		if ( empty( $tables ) || $rows <= 0 ) {
-			return 0.0;
-		}
-		$sizes = self::table_sizes( array( $tables[0] ) );
-		if ( empty( $sizes[ $tables[0] ]['avg_row'] ) ) {
-			return 0.0;
-		}
-		return (float) $rows * $sizes[ $tables[0] ]['avg_row'];
-	}
-
-	/**
 	 * Store a whole-database size snapshot.
 	 *
 	 * Snapshots closer than five minutes apart replace each other, so a bulk

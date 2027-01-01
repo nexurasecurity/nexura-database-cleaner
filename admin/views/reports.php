@@ -251,7 +251,7 @@ include NEXURA_DATABASE_CLEANER_PATH . 'admin/views/header.php';
 							</td>
 							<td>
 								<span class="nexdbc-badge <?php echo esc_attr( $badge_class ); ?>">
-									<span class="dashicons dashicons-yes"></span> <?php echo esc_html( $status ); ?> (<?php echo esc_html( $verification ); ?>)
+									<span class="dashicons <?php echo 'FAILED' === $status ? 'dashicons-warning' : 'dashicons-yes'; ?>"></span> <?php echo esc_html( $status ); ?> (<?php echo esc_html( $verification ); ?>)
 								</span>
 							</td>
 						</tr>

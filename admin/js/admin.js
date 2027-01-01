@@ -467,10 +467,32 @@
 	}
 
 	/**
+	 * Job ID in the format the server accepts: NEXURA-YYYYMMDD-XXXXXX.
+	 */
+	function newJobId() {
+		var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+		var suffix = '';
+		for (var i = 0; i < 6; i++) {
+			suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+		}
+		return 'NEXURA-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + suffix;
+	}
+
+	/**
 	 * Run batch cleanup for single item with progress bar
 	 */
 	function runBatchCleanup(itemId, isDryRun) {
 		runQueueCleanup([itemId], isDryRun);
+	}
+
+	/**
+	 * Add a line to the cleanup log and keep the newest line in view.
+	 */
+	function addLogLine(message, isError) {
+		var $log = $('#nexdbc-batch-log');
+		if (!$log.length) return;
+		$log.append($('<div>', { 'class': isError ? 'nexdbc-text-danger' : '', text: message }));
+		$log.scrollTop($log[0].scrollHeight);
 	}
 
 	/**
@@ -483,7 +505,7 @@
 		if ($runner.length) {
 			$runner.show();
 			$('#nexdbc-batch-runner-actions').remove();
-			$('#nexdbc-batch-status-badge').removeClass('nexdbc-badge-safe nexdbc-badge-error').addClass('nexdbc-badge-info').text('Running');
+			$('#nexdbc-batch-status-badge').removeClass('nexdbc-badge-safe nexdbc-badge-high').addClass('nexdbc-badge-info').text('Running');
 			$('#nexdbc-progress-fill').css('width', '0%');
 			$('#nexdbc-progress-stats').text('0 / ' + itemsQueue.length);
 			$('#nexdbc-progress-percent').text('0%');
@@ -497,6 +519,10 @@
 
 		var queueIndex = 0;
 		var totalCleanedInSession = 0;
+		var failedItems = 0;
+		// One job for the whole queue: every request shares its lock, so a request that
+		// failed can be repeated and never blocks the items after it.
+		var queueJobId = newJobId();
 
 		function processNextItem() {
 			if (queueIndex >= itemsQueue.length) {
@@ -528,10 +554,17 @@
 						});
 					}
 				} else {
+					if (failedItems > 0) {
+						// Keep the log on screen so the reason can be read.
+						$('#nexdbc-batch-status-badge').removeClass('nexdbc-badge-info').addClass('nexdbc-badge-high').text('Finished with errors');
+						addLogLine(t('finished_errors', 'Some items could not be cleaned. The reason is in the log above.'), true);
+						return;
+					}
 					$('#nexdbc-batch-status-badge').removeClass('nexdbc-badge-info').addClass('nexdbc-badge-safe').text('Finished');
 					$('#nexdbc-progress-fill').css('width', '100%');
 					$('#nexdbc-progress-percent').text('100%');
 					$('#nexdbc-batch-log').append('<div style="color:#176c2d; font-weight:bold; margin-top:8px;">\u2713 ' + nexuraDatabaseCleanerData.strings.completed + '</div>');
+					$('#nexdbc-batch-log').scrollTop($('#nexdbc-batch-log')[0].scrollHeight);
 					setTimeout(function() {
 						window.location.reload();
 					}, 1200);
@@ -544,10 +577,14 @@
 			var itemTitle = $itemRow.length ? $itemRow.data('title') : currentItemId;
 			var totalInitialCount = ($itemRow.length && $itemRow.data('count')) ? parseInt($itemRow.data('count'), 10) : 1;
 			var itemCleanedSoFar = 0;
-			var currentJobId = '';
+			var retriesLeft = 2;
 
 			$('#nexdbc-batch-title').text((isDryRun ? '[Dry Run] ' : '') + 'Processing: ' + itemTitle);
-			$('#nexdbc-batch-log').append($('<div>').text(t('starting', 'Starting') + ' ' + itemTitle + '...'));
+			// Do not leave the numbers of the previous item under the new title.
+			$('#nexdbc-progress-fill').css('width', '0%');
+			$('#nexdbc-progress-stats').text('0 / ' + totalInitialCount);
+			$('#nexdbc-progress-percent').text('0%');
+			addLogLine(t('starting', 'Starting') + ' ' + itemTitle + '...');
 
 			function runBatchStep() {
 				$.post(nexuraDatabaseCleanerData.ajax_url, {
@@ -556,21 +593,19 @@
 					item_id: currentItemId,
 					dry_run: isDryRun ? 'true' : 'false',
 					batch_size: nexuraDatabaseCleanerData.batch_size,
-					job_id: currentJobId
+					job_id: queueJobId
 					}, function(response) {
 					if (!response || !response.success) {
 						var batchError = (response && response.data && response.data.message) ? response.data.message : nexuraDatabaseCleanerData.strings.error;
-						$('#nexdbc-batch-log').append($('<div>', { 'class': 'nexdbc-text-danger', text: 'Error: ' + batchError }));
+						addLogLine(itemTitle + ': ' + batchError, true);
+						failedItems++;
 						queueIndex++;
 						processNextItem();
 						return;
 					}
 
 					var data = response.data;
-					if (data.job_id) {
-						// Re-use the same job (and its lock) for every batch of this item.
-						currentJobId = data.job_id;
-					}
+					retriesLeft = 2;
 					if (isDryRun) {
 						var inspectedCount = (typeof data.rows_before !== 'undefined') ? parseInt(data.rows_before, 10) : 0;
 						if (isNaN(inspectedCount)) {
@@ -594,8 +629,11 @@
 					var logText = isDryRun
 						? 'Inspected ' + itemTitle + ': ' + itemCleanedSoFar + ' matching records (Dry Run).'
 						: 'Cleaned ' + itemTitle + ': ' + data.cleaned_count + ' rows deleted (Remaining: ' + data.remaining_count + ', Verification: ' + (data.verification || 'Passed') + ').';
-					$('#nexdbc-batch-log').append($('<div>').text(logText));
-					$('#nexdbc-batch-log').scrollTop($('#nexdbc-batch-log')[0].scrollHeight);
+					addLogLine(logText);
+
+					if (!isDryRun && data.status === 'FAILED') {
+						failedItems++;
+					}
 
 					if (data.is_complete || !(parseInt(data.cleaned_count, 10) > 0)) {
 						queueIndex++;
@@ -605,7 +643,15 @@
 						setTimeout(runBatchStep, 250);
 					}
 				}).fail(function() {
-					$('#nexdbc-batch-log').append('<div class="nexdbc-text-danger">' + nexuraDatabaseCleanerData.strings.error + '</div>');
+					if (retriesLeft > 0) {
+						// A timeout or a short server error: the batch is safe to repeat.
+						retriesLeft--;
+						addLogLine(t('retrying', 'The server did not answer. Trying again...'));
+						setTimeout(runBatchStep, 3000);
+						return;
+					}
+					failedItems++;
+					addLogLine(itemTitle + ': ' + nexuraDatabaseCleanerData.strings.error, true);
 					queueIndex++;
 					processNextItem();
 				});

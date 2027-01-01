@@ -247,7 +247,11 @@ class Cleaner {
 		$effective_deleted = ( $actual_delta > 0 ) ? $actual_delta : $cleaned_count;
 
 		// Step 4: Verification status check (Section 8)
-		$verification = ( $rows_after <= ( $rows_before - $effective_deleted ) ) ? 'Passed' : 'Partial';
+		if ( $effective_deleted <= 0 && $rows_after > 0 ) {
+			$verification = 'Failed';
+		} else {
+			$verification = ( $rows_after <= ( $rows_before - $effective_deleted ) ) ? 'Passed' : 'Partial';
+		}
 		$status       = ( 0 === $rows_after ) ? 'SUCCESS' : ( ( $effective_deleted > 0 ) ? 'PARTIAL' : 'FAILED' );
 		$is_complete  = ( 0 === $rows_after || 0 === $effective_deleted );
 
@@ -261,7 +265,7 @@ class Cleaner {
 
 		if ( $is_complete ) {
 			// Step 5: Server-side audit logging (Section 6)
-			$bytes_estimated = ( $job['deleted'] > 0 ) ? Size_Tracker::estimate_removed_bytes( $item_tables, $job['deleted'] ) : 0.0;
+			$bytes_estimated = Detector::estimate_bytes( $item_id, $job['deleted'] );
 
 			if ( $args['log'] && $job['deleted'] > 0 ) {
 				Reporter::log( array(
@@ -275,6 +279,22 @@ class Cleaner {
 					'verification'   => ( $rows_after <= max( 0, $job['before'] - $job['deleted'] ) ) ? 'Passed' : 'Partial',
 					'storage_status' => self::storage_label( $bytes_estimated ),
 					'bytes_estimated' => $bytes_estimated,
+					'tables'         => $item_tables,
+				) );
+			}
+
+			// Rows were found but none could be removed: say so in the history instead of staying silent.
+			if ( $args['log'] && $job['deleted'] <= 0 && $rows_after > 0 ) {
+				Reporter::log( array(
+					'job_id'         => $job_id,
+					'item_id'        => $item_id,
+					'item_name'      => $def['title'],
+					'rows_before'    => $job['before'],
+					'rows_deleted'   => 0,
+					'rows_after'     => $rows_after,
+					'status'         => 'FAILED',
+					'verification'   => 'Failed',
+					'storage_status' => __( 'Nothing was removed', 'nexura-database-cleaner' ),
 					'tables'         => $item_tables,
 				) );
 			}

@@ -17,19 +17,34 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Plugin_Tables {
 
 	/**
+	 * Wordfence tables have no separator after "wf", so a bare "wf" would also match tables of
+	 * other plugins (for example "wfu_log" of WP File Upload).
+	 */
+	const WORDFENCE_TABLES = array(
+		'wfauditevents', 'wfblockediplog', 'wfblocks', 'wfconfig', 'wfcrawlers', 'wffilechanges', 'wffilemods',
+		'wfhits', 'wfhoover', 'wfissues', 'wfknownfilelist', 'wflivetraffichuman', 'wflocs', 'wflogins', 'wfls_',
+		'wfnotifications', 'wfpendingissues', 'wfreversecache', 'wfsecurityevents', 'wfsnipcache', 'wfstatus',
+		'wftrafficrates', 'wfwaffailures',
+	);
+
+	/**
 	 * Known plugin signatures mapping prefix pattern to plugin main file/slug.
 	 *
 	 * @return array
 	 */
 	public static function get_known_plugin_signatures() {
-		return array(
+		$wordfence = array_fill_keys(
+			self::WORDFENCE_TABLES,
+			array(
+				'name' => 'Wordfence Security',
+				'slug' => 'wordfence/wordfence.php',
+			)
+		);
+
+		return $wordfence + array(
 			'yoast_indexable'    => array(
 				'name' => 'Yoast SEO',
 				'slug' => 'wordpress-seo/wp-seo.php',
-			),
-			'wf'                 => array(
-				'name' => 'Wordfence Security',
-				'slug' => 'wordfence/wordfence.php',
 			),
 			'redirection_'       => array(
 				'name' => 'Redirection',
@@ -69,30 +84,18 @@ class Plugin_Tables {
 	 * @return bool
 	 */
 	public static function check_plugin_active( $slug ) {
-		if ( function_exists( 'is_plugin_active' ) ) {
-			return is_plugin_active( $slug );
+		$active = (array) get_option( 'active_plugins', array() );
+		if ( is_multisite() ) {
+			$active = array_merge( $active, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
 		}
 
-		if ( file_exists( ABSPATH . 'wp-admin/includes/plugin.php' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-			if ( function_exists( 'is_plugin_active' ) ) {
-				return is_plugin_active( $slug );
-			}
-		}
-
-		$active_plugins = (array) get_option( 'active_plugins', array() );
-		if ( in_array( $slug, $active_plugins, true ) ) {
+		if ( in_array( $slug, $active, true ) ) {
 			return true;
 		}
 
-		if ( is_multisite() && function_exists( 'get_site_option' ) ) {
-			$network_active = (array) get_site_option( 'active_sitewide_plugins', array() );
-			if ( isset( $network_active[ $slug ] ) ) {
-				return true;
-			}
-		}
-
-		return false;
+		// A paid edition usually keeps the main file name in another folder
+		// ("wp-smush-pro/wp-smush.php"). Its tables and options are in use as well.
+		return in_array( basename( $slug ), array_map( 'basename', $active ), true );
 	}
 
 	/**
@@ -131,6 +134,10 @@ class Plugin_Tables {
 			$is_plugin_active = false;
 			if ( $matched_plugin ) {
 				$is_plugin_active = self::check_plugin_active( $matched_plugin['slug'] );
+				// Many plugins bundle Action Scheduler; it is in use whenever its class is loaded.
+				if ( 0 === strpos( $relative_name, 'actionscheduler_' ) && class_exists( 'ActionScheduler', false ) ) {
+					$is_plugin_active = true;
+				}
 			}
 
 			$reasons = array();

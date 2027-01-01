@@ -23,15 +23,17 @@ class Action_Scheduler {
 	 */
 	public static function has_tables() {
 		global $wpdb;
-		static $exists = null;
-		if ( null !== $exists ) {
-			return $exists;
+		// Kept per table name: the prefix changes when a network cleanup switches sites.
+		static $exists = array();
+
+		$table = $wpdb->prefix . 'actionscheduler_actions';
+		if ( isset( $exists[ $table ] ) ) {
+			return $exists[ $table ];
 		}
 
-		$table  = $wpdb->prefix . 'actionscheduler_actions';
 		$found  = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-		$exists = ( $found === $table );
-		return $exists;
+		$exists[ $table ] = ( $found === $table );
+		return $exists[ $table ];
 	}
 
 	/**
@@ -251,9 +253,10 @@ class Action_Scheduler {
 
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT `action_id`, `hook`, `status`, `last_attempt_gmt` FROM `{$table}` WHERE `status` = %s AND `last_attempt_gmt` < %s ORDER BY `action_id` DESC LIMIT %d",
+				"SELECT `action_id`, `hook`, `status`, `last_attempt_gmt` FROM `{$table}` WHERE `status` = %s AND ( `last_attempt_gmt` < %s OR ( `last_attempt_gmt` IS NULL AND %d = 0 ) ) ORDER BY `action_id` DESC LIMIT %d",
 				$status,
 				$cutoff,
+				absint( $min_days ),
 				absint( $limit )
 			),
 			ARRAY_A

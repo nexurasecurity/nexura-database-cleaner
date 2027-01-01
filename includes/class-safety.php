@@ -77,6 +77,11 @@ class Safety {
 			}
 		}
 
+		// Multisite: core tables of every subsite (wp_2_posts, wp_3_options, ...).
+		if ( is_multisite() && preg_match( '/^' . preg_quote( $base_prefix, '/' ) . '[0-9]+_(' . implode( '|', $suffixes ) . ')$/', $table_name ) ) {
+			return true;
+		}
+
 		return false;
 	}
 

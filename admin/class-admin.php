@@ -189,6 +189,8 @@ class Admin {
 					'confirm_autoload_group' => __( 'Turn autoload off for all options of "%s"? They stay in the database and still work when read; they just stop loading on every page. You can turn autoload back on per option.', 'nexura-database-cleaner' ),
 					'error'            => __( 'An error occurred during execution. Please check server logs.', 'nexura-database-cleaner' ),
 					'starting'         => __( 'Starting', 'nexura-database-cleaner' ),
+					'retrying'         => __( 'The server did not answer. Trying again...', 'nexura-database-cleaner' ),
+					'finished_errors'  => __( 'Some items could not be cleaned. The reason is in the log above.', 'nexura-database-cleaner' ),
 					'reason'           => __( 'Reason:', 'nexura-database-cleaner' ),
 					'confidence'       => __( 'Confidence:', 'nexura-database-cleaner' ),
 					'no_preview'       => __( 'No preview rows available or already clean.', 'nexura-database-cleaner' ),

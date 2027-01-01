@@ -4,7 +4,7 @@
  * Plugin Name: Nexura Database Cleaner & Optimizer
  * Plugin URI: https://nexurasecurity.com/database-cleaner-optimizer/
  * Description: Safely scan, preview, clean and optimize your WordPress database with dry runs, batch processing, verified audit logs and InnoDB-aware table optimization.
- * Version: 1.1.0
+ * Version: 1.1.1
  * Author: Nexura Security
  * Author URI: https://nexurasecurity.com/
  * License: GPL-2.0-or-later
@@ -69,7 +69,7 @@ if ( function_exists( 'nexura_database_cleaner_fs' ) ) {
         do_action( 'nexura_database_cleaner_fs_loaded' );
     }
     // Plugin constants.
-    define( 'NEXURA_DATABASE_CLEANER_VERSION', '1.1.0' );
+    define( 'NEXURA_DATABASE_CLEANER_VERSION', '1.1.1' );
     define( 'NEXURA_DATABASE_CLEANER_FILE', __FILE__ );
     define( 'NEXURA_DATABASE_CLEANER_PATH', plugin_dir_path( __FILE__ ) );
     define( 'NEXURA_DATABASE_CLEANER_URL', plugin_dir_url( __FILE__ ) );

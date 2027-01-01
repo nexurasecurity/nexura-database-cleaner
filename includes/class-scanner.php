@@ -96,7 +96,8 @@ class Scanner {
 	 */
 	public static function get_cached_or_fresh_scan() {
 		$cached = get_option( 'nexura_database_cleaner_last_scan_results', false );
-		if ( ! empty( $cached ) && is_array( $cached ) ) {
+		// Rescan when the list of cleaners changed, for example right after Pro was activated.
+		if ( ! empty( $cached ) && is_array( $cached ) && isset( $cached['detections'] ) && array_keys( (array) $cached['detections'] ) === array_keys( Detector::get_item_definitions() ) ) {
 			return $cached;
 		}
 

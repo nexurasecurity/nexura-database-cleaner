@@ -236,9 +236,7 @@ class Detector {
 		foreach ( $definitions as $item_id => $def ) {
 			$count = self::count_item( $item_id );
 
-			// Average row size estimate ~ 1KB per metadata/transient/comment row, ~ 2KB for post revision
-			$estimated_bytes_per_row = ( 'revisions' === $item_id || 'trashed_posts' === $item_id || 'auto_drafts' === $item_id ) ? 2048 : 1024;
-			$est_bytes = $count * $estimated_bytes_per_row;
+			$est_bytes = self::estimate_bytes( $item_id, $count );
 
 			$results[ $item_id ] = array_merge( $def, array(
 				'id'               => $item_id,
@@ -249,6 +247,21 @@ class Detector {
 		}
 
 		return $results;
+	}
+
+	/**
+	 * Estimated size of matching rows: ~2 KB per post or revision, ~1 KB for any other row.
+	 *
+	 * The scan and the reports share this, so both show the same figure. The average row length
+	 * MySQL reports is not usable here: after a delete it still counts the emptied space.
+	 *
+	 * @param string $item_id Item ID.
+	 * @param int    $rows    Number of rows.
+	 * @return float
+	 */
+	public static function estimate_bytes( $item_id, $rows ) {
+		$per_row = in_array( $item_id, array( 'revisions', 'trashed_posts', 'auto_drafts' ), true ) ? 2048 : 1024;
+		return (float) max( 0, (int) $rows ) * $per_row;
 	}
 
 	/**

@@ -249,7 +249,7 @@ class Scheduler {
 					$total_cleaned  += $cleaned_for_item;
 					$rows_after_item = Detector::count_item( $item_id );
 					$item_tables     = Detector::item_tables( $item_id );
-					$bytes_estimated = Size_Tracker::estimate_removed_bytes( $item_tables, $cleaned_for_item );
+					$bytes_estimated = Detector::estimate_bytes( $item_id, $cleaned_for_item );
 
 					Reporter::log( array(
 						'job_id'         => $job_id,

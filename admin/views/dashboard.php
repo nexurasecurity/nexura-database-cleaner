@@ -61,7 +61,7 @@ if ( $health_score < 60 ) {
 
 		<div class="nexdbc-card nexdbc-card-metric">
 			<div class="nexdbc-metric-title"><?php esc_html_e( 'Potential Cleanup', 'nexura-database-cleaner' ); ?></div>
-			<div class="nexdbc-metric-value nexdbc-metric-highlight"><?php echo esc_html( $cleanable_str ); ?></div>
+			<div class="nexdbc-metric-value <?php echo $cleanable_cnt > 0 ? 'nexdbc-metric-highlight' : 'nexdbc-text-success'; ?>"><?php echo esc_html( $cleanable_str ); ?></div>
 			<div class="nexdbc-metric-hint"><?php echo esc_html( number_format_i18n( $cleanable_cnt ) ); ?> <?php esc_html_e( 'items identified', 'nexura-database-cleaner' ); ?></div>
 		</div>
 	</div>

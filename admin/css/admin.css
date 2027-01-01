@@ -146,6 +146,32 @@
 	border-radius: 6px;
 }
 
+.nexdbc-section-title .nexdbc-upgrade-prompt {
+	margin: 12px 0 0;
+}
+
+.nexdbc-card-toolbar {
+	margin-bottom: 12px;
+}
+
+.nexdbc-table-picker {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+	gap: 6px 16px;
+}
+
+.nexdbc-table-picker label {
+	display: flex;
+	align-items: flex-start;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.nexdbc-table-picker input[type="checkbox"] {
+	flex: none;
+	margin: 1px 6px 0 0;
+}
+
 .nexdbc-upgrade-prompt .button {
 	margin-left: 8px;
 	vertical-align: baseline;
